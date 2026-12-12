@@ -25,6 +25,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
 .top-in{max-width:640px;margin:0 auto;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .brand{font-weight:800;font-size:1.05rem;line-height:1.3}
+.ws-switch{display:block;field-sizing:content;font:inherit;font-weight:800;color:inherit;background:transparent;border:0;padding:0 0 0 4px;max-width:60vw;cursor:pointer}
 .brand small{display:block;font-weight:400;font-size:.78rem;color:var(--muted)}
 .who{display:flex;align-items:center;gap:6px;font-size:.8rem;color:var(--muted)}
 .who select{background:var(--surface-2);border:1px solid var(--line);border-radius:99px;padding:4px 10px;font-size:.85rem;color:var(--fg);max-width:190px}

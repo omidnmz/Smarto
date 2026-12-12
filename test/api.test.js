@@ -470,3 +470,34 @@ test('building management collections and roles', { skip: !DB && 'TEST_DATABASE_
   assert.equal((await board.get(`${ws}/dues`)).body.docs.length, 1);
   assert.equal((await board.get(`${ws}/costs`)).status, 200);
 });
+
+test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const admin = await adminClient();
+  await owner.login('09121212121');
+  // The first panel is free to make, on any plan.
+  const first = await owner.add('workspaces', { name: 'کافه اول', type: 'cafe' });
+  assert.equal(first.status, 200);
+  const ws = `workspaces/${first.body.id}`;
+
+  // A second one is refused while every own panel is on the basic plan.
+  const no = await owner.add('workspaces', { name: 'سالن دوم', type: 'salon' });
+  assert.equal(no.status, 403);
+  assert.equal(no.body.error, 'multi_needs_pro');
+
+  // Once one panel is Pro, more panels can be made.
+  await admin.patch(ws, { plan: 'pro', paidUntil: '2099-01-01' });
+  assert.equal((await owner.add('workspaces', { name: 'سالن دوم', type: 'salon' })).status, 200);
+
+  // An expired Pro panel does not count.
+  await admin.patch(ws, { paidUntil: '2020-01-01' });
+  assert.equal((await owner.add('workspaces', { name: 'سوم', type: 'retail' })).status, 403);
+
+  // Being team staff elsewhere does not use up the free first panel.
+  const staff = new Client();
+  const s = await staff.login('09121212122');
+  await admin.patch(ws, { paidUntil: '2099-01-01' });
+  await owner.add(`${ws}/people`, { name: 'کارمند', role: 'cashier', phone: '09121212122' });
+  assert.equal((await staff.add('workspaces', { name: 'پنل خودم', type: 'retail' })).status, 200);
+  assert.ok(s.id);
+});

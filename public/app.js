@@ -832,6 +832,10 @@ function subBanner(){
 }
 const planOf=w=>w&&PLANS[w.plan]&&w.plan!=='basic'?w.plan:'basic';
 const isPaid=()=>planOf(ws)!=='basic';
+// More than one business per account is a Pro feature: the first own panel is free to make, and
+// another one needs one of the user's own panels on an active Pro or VIP plan (server/access.js).
+const myPanels=()=>workspaces.filter(w=>w._access==='owner'&&!w.example);
+const canAddPanel=()=>{if(amOwner||!myUid)return true;const m=myPanels();return !m.length||m.some(w=>planOf(w)!=='basic'&&(daysLeft(w)??0)>=0)};
 const planPill=w=>{const p=planOf(w);return `<span class="pill ${p==='basic'?'p-mute':p==='vip'?'p-warn':'p-info'}">${p==='basic'?'پلن پایه':PLANS[p]}</span>`};
 // Ingredients bought by the kilo or litre are measured in grams and millilitres inside a recipe.
 const SUBU={'کیلو':['گرم',1000],'کیلوگرم':['گرم',1000],'لیتر':['میلی‌لیتر',1000]};
@@ -2228,7 +2232,7 @@ function scrLanding(){
     </div>
     ${heroMock()}
   </section>
-  ${myUid?`<section class="lsec"><div class="row"><h2>کسب‌وکارهای من</h2><button class="chip" data-create="1">+ پنل جدید</button></div>
+  ${myUid?`<section class="lsec"><div class="row"><h2>کسب‌وکارهای من</h2><button class="chip" data-create="1">+ پنل جدید${canAddPanel()?'':' <span class="pill p-info">Pro</span>'}</button></div>
     ${mine.length?`<div class="tiles">${mine.map(w=>wsTile(w,false)).join('')}</div>`:empty('هنوز پنلی نساخته‌ای. با «یک ماه رایگان امتحان کن» اولین پنل را بساز.')}</section>`
     :`<button class="card login-card" data-login="1"><span class="t">قبلاً پنل ساخته‌ای یا عضو تیمی هستی؟</span><span class="btn ghost">ورود با موبایل</span></button>`}
   ${amOwner?`<button class="card" data-admin="1" style="text-align:start;cursor:pointer;border-color:var(--accent)"><div class="row"><span class="t">پنل مدیریت سامانه</span><span class="small muted">کاربران، پنل‌ها، پلن‌ها${needReqs.some(r=>!['تأیید شد','رد شد'].includes(r.status))?' · <span class="pill p-warn">درخواست منتظر</span>':''}</span></div></button>`:''}
@@ -2292,7 +2296,7 @@ function goGymet(){if(ws)closeWs();uiView='gymet';if(location.pathname!=='/gymet
 window.addEventListener('popstate',()=>{if(ws)return;const g=location.pathname==='/gymet';if(g===(uiView==='gymet'))return;uiView=g?'gymet':'landing';render();window.scrollTo({top:0})});
 const PLAN_CARDS=[
   {name:'پایه',badge:'ماه اول رایگان',desc:'همه چیزهایی که هر روز لازم داری.',items:['پنل آماده برای نوع کسب‌وکارت','فروش، سفارش، نوبت و مشتری','کارهای تیم با یادآوری','هزینه‌ها، حقوق و انبار ساده'],cta:'<button class="btn ghost" data-create="1">یک ماه رایگان امتحان کن</button>'},
-  {name:'Pro',badge:'مدیریت تخصصی',hot:1,desc:'ابزارهای تخصصی صنف تو، برای وقتی که می‌خواهی سود را دقیق کنترل کنی.',items:['کاست کنترل کافه و رستوران: دستور تهیه، بهای تمام‌شده و درصد فود کاست هر آیتم','هشدار وقتی هزینه مواد از سقف بالاتر برود','خرید مواد اولیه و انبار که با هر فروش خودش کم می‌شود','سالن زیبایی و کلینیک: مواد مصرفی هر خدمت که با هر نوبت انجام‌شده از انبار کم می‌شود','نمایشگاه ماشین: سود واقعی هر ماشین بعد از خواب سرمایه و سهم فروشنده','طلافروشی: سود واقعی هر فاکتور، جدا از سود نوسان نرخ طلا'],cta:'<span class="small muted">از داخل پنل با دکمه «ارتقا» فعال می‌شود.</span>'},
+  {name:'Pro',badge:'مدیریت تخصصی',hot:1,desc:'ابزارهای تخصصی صنف تو، برای وقتی که می‌خواهی سود را دقیق کنترل کنی.',items:['چند کسب‌وکار با یک حساب: مثلاً کافه و سالن، هر کدام با پنل خودش','کاست کنترل کافه و رستوران: دستور تهیه، بهای تمام‌شده و درصد فود کاست هر آیتم','هشدار وقتی هزینه مواد از سقف بالاتر برود','خرید مواد اولیه و انبار که با هر فروش خودش کم می‌شود','سالن زیبایی و کلینیک: مواد مصرفی هر خدمت که با هر نوبت انجام‌شده از انبار کم می‌شود','نمایشگاه ماشین: سود واقعی هر ماشین بعد از خواب سرمایه و سهم فروشنده','طلافروشی: سود واقعی هر فاکتور، جدا از سود نوسان نرخ طلا'],cta:'<span class="small muted">از داخل پنل با دکمه «ارتقا» فعال می‌شود.</span>'},
   {name:'VIP',badge:'همراهی ویژه',desc:'همه امکانات Pro، به‌همراه راه‌اندازی و پشتیبانی نزدیک.',items:['همه امکانات Pro','کمک در راه‌اندازی و ورود اطلاعات','پشتیبانی در اولویت'],cta:'<span class="small muted">از داخل پنل با دکمه «ارتقا» درخواست بده.</span>'},
 ];
 const FACTORY={label:'کارخانه و تولیدی',desc:'سفارش تولید، مواد اولیه، کنترل کیفیت، شیفت‌ها، تعمیرات دستگاه‌ها و طلب از مشتری‌ها؛ برای هر کارخانه جداگانه طراحی می‌شود.'};
@@ -2303,7 +2307,27 @@ function wsTile(w,demo){
   return `<button class="tile" data-open="${w.id}">${typeIcon(w.type)}<span class="tile-b"><span class="row" style="justify-content:flex-start;gap:6px"><span class="t">${esc(demo?(t.label||w.name):w.name)}</span>${badge}</span><span class="m">${demo?esc(t.desc||''):esc(w.typeLabel||t.label||'')+(w.teamSize?' · '+esc(teamLbl(w.teamSize)):'')}</span></span></button>`;
 }
 
+function scrMultiLocked(){
+  const mine=myPanels();
+  const pend=id=>needReqs.find(r=>r.kind==='upgrade'&&r.wsId===id&&!['تأیید شد','رد شد'].includes(r.status));
+  const act=w=>pend(w.id)?'<span class="small muted">درخواست فرستاده شد</span>'
+    :planOf(w)!=='basic'?`<button class="btn" data-renew="1" data-upws="${w.id}">تمدید</button>`
+    :`<button class="btn" data-upgrade="pro" data-upws="${w.id}">ارتقا به Pro</button>`;
+  return `
+  <div class="row"><h2>کسب‌وکار دیگر</h2><button class="lnk" data-landing="1">بازگشت</button></div>
+  <section class="card" style="border-color:var(--accent)"><div class="row"><h3>چند کسب‌وکار با یک حساب</h3><span class="pill p-info">Pro و VIP</span></div>
+    <p class="small muted" style="margin:0">اگر غیر از «${esc(mine[0]?.name||'')}» کسب‌وکار دیگری هم داری، مثلاً یک کافه و یک سالن، با Pro برای هر کدام پنل جدا می‌سازی و با همین حساب بینشان جابه‌جا می‌شوی.</p>
+    <ul class="list">${MULTI_FEATS.map(([t,d])=>`<li><div class="grow"><div class="t">🔒 ${t}</div><div class="m">${d}</div></div></li>`).join('')}</ul></section>
+  <section class="card"><h3>برای ساخت پنل تازه، یکی از پنل‌هایت را Pro کن</h3>
+    <ul class="list">${mine.map(w=>`<li><div class="grow"><div class="t">${esc(w.name)}</div><div class="m">${planPill(w)}${planOf(w)!=='basic'&&(daysLeft(w)??0)<0?' · اشتراک تمام شده':''}</div></div>${act(w)}</li>`).join('')}</ul></section>`;
+}
+const MULTI_FEATS=[
+  ['پنل جدا برای هر کسب‌وکار','هر کسب‌وکار نوع، تیم، بخش‌ها و حساب‌وکتاب خودش را دارد و داده‌ها قاطی نمی‌شوند.'],
+  ['جابه‌جایی با یک دکمه','از بالای پنل بین کسب‌وکارهایت جابه‌جا شو؛ بدون خروج و ورود دوباره.'],
+  ['ماه اول هر پنل تازه رایگان','هر پنل اشتراک ماهانه خودش را دارد و ماه اولش رایگان است.'],
+];
 function scrCreate(){
+  if(!canAddPanel())return scrMultiLocked();
   const t=tplOf(createType);
   return `
   <div class="row"><h2>ساخت پنل جدید</h2><button class="lnk" data-landing="1">انصراف</button></div>
@@ -2429,6 +2453,11 @@ function renderWs(){
   document.getElementById('gear').hidden=!(ws&&me&&['owner','gm'].includes(me.role));
   document.getElementById('clubBtn').hidden=!(ws&&me&&DESK.includes(me.role)&&!BLD_TYPES.includes(ws.type));
   document.getElementById('wsname').textContent=ws?ws.name:'اسمارتو';
+  // Someone with more than one business switches between them from the panel's title.
+  const sw=document.getElementById('wsSwitch'), mineWs=ws&&myUid?workspaces.filter(w=>(w._access==='owner'||w._access==='member')&&!w.example):[];
+  const show=!!ws&&mineWs.some(w=>w.id===ws.id);
+  sw.hidden=!show;document.getElementById('wsname').hidden=show;
+  if(show){const h=mineWs.map(w=>`<option value="${w.id}"${w.id===ws.id?' selected':''}>${esc(w.name)}</option>`).join('')+`<option value="+">+ کسب‌وکار دیگر${canAddPanel()?'':' (Pro)'}</option>`;if(sw.dataset.h!==h){sw.dataset.h=h;sw.innerHTML=h}sw.value=ws.id}
 }
 function renderWho(){
   const sel=document.getElementById('who');
@@ -2522,12 +2551,12 @@ V.addEventListener('click',async e=>{
   if(d.ctab&&!d.go){ui.costTab=d.ctab;render();return}
   if(d.rcdel){const [id,k]=d.rcdel.split('|');const src=costSrc(),m=src.items.find(x=>x.id===id);if(!m)return;ui.openRecipe=id;
     await write(()=>D(src.col+'/'+id).update({recipe:(m.recipe||[]).filter((_,i)=>i!==+k),updatedAt:Date.now()}),'از دستور حذف شد');return}
-  if(d.upgrade){if(!myUid){needLogin(null);return}if(ws.example){toast('این نمونه فقط برای تماشاست');return}
-    try{const r=await db.collection('requests').add({kind:'upgrade',job:'ارتقای پنل به '+PLANS[d.upgrade],name:ws.name,wsId:ws.id,plan:d.upgrade,owner:me.name,createdAt:Date.now()});
-      needReqs=[...needReqs,{id:r.id,kind:'upgrade',wsId:ws.id,plan:d.upgrade,uid:myUid,status:'در انتظار بررسی'}];render();toast('درخواست ارتقا فرستاده شد')}catch(e){toast('فرستاده نشد، دوباره امتحان کن')}return}
+  if(d.upgrade){if(!myUid){needLogin(null);return}const tw=d.upws?workspaces.find(x=>x.id===d.upws):ws;if(!tw)return;if(tw.example){toast('این نمونه فقط برای تماشاست');return}
+    try{const r=await db.collection('requests').add({kind:'upgrade',job:'ارتقای پنل به '+PLANS[d.upgrade],name:tw.name,wsId:tw.id,plan:d.upgrade,owner:(me&&me.name)||myPhone||'',createdAt:Date.now()});
+      needReqs=[...needReqs,{id:r.id,kind:'upgrade',wsId:tw.id,plan:d.upgrade,uid:myUid,status:'در انتظار بررسی'}];render();toast('درخواست ارتقا فرستاده شد')}catch(e){toast('فرستاده نشد، دوباره امتحان کن')}return}
   if(d.copypage){const u=pageUrl(ws);try{await navigator.clipboard.writeText(u);toast('لینک کپی شد')}catch(e){toast(u)}return}
-  if(d.renew){try{await db.collection('requests').add({kind:'upgrade',renew:true,job:'تمدید اشتراک '+PLANS[planOf(ws)],name:ws.name,wsId:ws.id,plan:planOf(ws),owner:me.name,createdAt:Date.now()});
-      needReqs=[...needReqs,{kind:'upgrade',wsId:ws.id,plan:planOf(ws),uid:myUid,status:'در انتظار بررسی'}];render();toast('درخواست تمدید فرستاده شد')}catch(e){toast('فرستاده نشد')}return}
+  if(d.renew){const tw=d.upws?workspaces.find(x=>x.id===d.upws):ws;if(!tw)return;try{await db.collection('requests').add({kind:'upgrade',renew:true,job:'تمدید اشتراک '+PLANS[planOf(tw)],name:tw.name,wsId:tw.id,plan:planOf(tw),owner:(me&&me.name)||myPhone||'',createdAt:Date.now()});
+      needReqs=[...needReqs,{kind:'upgrade',wsId:tw.id,plan:planOf(tw),uid:myUid,status:'در انتظار بررسی'}];render();toast('درخواست تمدید فرستاده شد')}catch(e){toast('فرستاده نشد')}return}
   if(d.upgok||d.upgno){const r=needReqs.find(x=>x.id===(d.upgok||d.upgno));if(!r)return;
     await write(async()=>{if(d.upgok){const w=workspaces.find(x=>x.id===r.wsId);await db.doc('workspaces/'+r.wsId).update({plan:r.plan,paidUntil:extendMonth(w)})}await db.doc('requests/'+r.id).update({status:d.upgok?'تأیید شد':'رد شد',updatedAt:Date.now()})},d.upgok?'پلن '+(PLANS[r.plan]||'')+' فعال شد':'درخواست رد شد');return}
   if(d.ldeal){ui.ldeal=d.ldeal;render();return}
@@ -2768,7 +2797,7 @@ V.addEventListener('submit',async e=>{
 });
 async function write(fn,msg){
   if(!db){toast('اتصال به سرور برقرار نیست');return false}
-  try{await fn();toast(msg);return true}catch(err){toast(err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
+  try{await fn();toast(msg);return true}catch(err){toast(err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.data&&err.data.error==='multi_needs_pro'?'برای پنل دوم، یکی از پنل‌هایت باید Pro یا VIP باشد':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
 }
 
 // ---------- boot ----------
@@ -2846,6 +2875,7 @@ function openWs(w){
   cols.forEach(c=>unsubs.push(C(c).onSnapshot(snap=>{if(!ws||ws.id!==w.id)return;state[c]=snap.docs.map(d=>({id:d.id,...d.data()}));loaded.add(c);if(loaded.size>=2)render()},()=>toast('خطا در خواندن داده‌ها'))));
 }
 document.getElementById('back').addEventListener('click',closeWs);
+document.getElementById('wsSwitch').addEventListener('change',e=>{const v=e.target.value;if(v==='+'){closeWs();uiView='create';createTeam='2-5';render();window.scrollTo({top:0});return}const w=workspaces.find(x=>x.id===v);if(w&&(!ws||w.id!==ws.id)){openWs(w);window.scrollTo({top:0})}});
 document.getElementById('acct').addEventListener('click',()=>{if(ws)closeWs();if(!myUid)needLogin(null);else{uiView='account';render();window.scrollTo({top:0})}});
 document.getElementById('clubBtn').addEventListener('click',()=>{ui.screen='club';armed=null;smsInfo=null;render();window.scrollTo({top:0})});
 document.getElementById('gear').addEventListener('click',()=>{ui.screen='settings';armed=null;render();window.scrollTo({top:0})});
