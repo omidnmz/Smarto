@@ -1,6 +1,6 @@
 import { q } from './db.js';
 import { PRO_COLS, isPaid } from './costs.js';
-import { assertActive } from './subscription.js';
+import { assertActive, isExpired } from './subscription.js';
 import { cleanPage } from './public.js';
 
 // Collections a workspace may hold (union of every business template).
@@ -119,6 +119,7 @@ export async function checkWrite(ctx, p, op, data) {
     if (op === 'add') {
       if (data && 'page' in data) data = { ...data, page: await cleanPage(data.page, null, null, admin) };
       if (admin) return data;
+      await assertCanAddPanel(ctx.user);
       // Only the platform admin chooses a panel's plan.
       const { example, order, legacy, plan, smsQuota, paidUntil, ...rest } = data || {};
       return { ...rest, ownerUid: ctx.user.id };
@@ -150,6 +151,19 @@ export async function checkWrite(ctx, p, op, data) {
     }
   }
   return data;
+}
+
+// Owning more than one business is a Pro feature: the first panel is free to make, and further
+// panels need at least one of the user's own panels on an active Pro or VIP plan. Panels the
+// user only works in as team staff do not count, and panels made before this rule stay.
+export async function assertCanAddPanel(user) {
+  const r = await q(
+    `select data from docs where parent='workspaces' and data->>'ownerUid'=$1 and coalesce(data->>'example','false')<>'true'`,
+    [user.id],
+  );
+  if (!r.rows.length) return;
+  if (r.rows.some((x) => isPaid(x.data) && !isExpired(x.data))) return;
+  throw new AccessError(403, 'multi_needs_pro');
 }
 
 // SQL filter for listing the top-level workspaces collection.
