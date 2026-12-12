@@ -2233,7 +2233,10 @@ function scrLanding(){
     :`<button class="card login-card" data-login="1"><span class="t">قبلاً پنل ساخته‌ای یا عضو تیمی هستی؟</span><span class="btn ghost">ورود با موبایل</span></button>`}
   ${amOwner?`<button class="card" data-admin="1" style="text-align:start;cursor:pointer;border-color:var(--accent)"><div class="row"><span class="t">پنل مدیریت سامانه</span><span class="small muted">کاربران، پنل‌ها، پلن‌ها${needReqs.some(r=>!['تأیید شد','رد شد'].includes(r.status))?' · <span class="pill p-warn">درخواست منتظر</span>':''}</span></div></button>`:''}
   ${others.length?`<details class="card"><summary class="row" style="cursor:pointer"><span class="t">همه کسب‌وکارهای سامانه</span><span class="small muted">${fmtN(others.length)}</span></summary><div class="tiles">${others.map(w=>wsTile(w,false)).join('')}</div></details>`:''}
-  <section class="lsec" id="samples"><div class="sec-head"><span class="eyebrow">نمونه‌های زنده</span><h2>پنل کسب‌وکار خودت را امتحان کن</h2><p class="muted">روی هر کدام بزن و از چشم مالک، منشی، فروشنده یا هر نقش دیگر ببین. بدون ثبت‌نام.</p></div>
+  <section class="lsec" id="samples"><div class="sec-head"><span class="eyebrow">نمونه‌های زنده</span><h2>پنل کسب‌وکار خودت را امتحان کن</h2></div>
+    <div class="try-hint"><span class="try-i"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
+      <div><b>روی هر کسب‌وکار پایین بزن و پنلش را از چشم هر نفر ببین</b><p>مالک، مدیر، منشی، فروشنده، گارسون یا صندوق‌دار: هر نقش اپلیکیشن و صفحهٔ خودش را دارد. بالای پنل نقش را عوض کن و ببین هر کس چه می‌بیند. بدون ثبت‌نام.</p>
+      <div class="try-roles"><span>مالک</span><span>مدیر</span><span>منشی</span><span>فروشنده</span><span>گارسون</span><span>صندوق‌دار</span></div></div></div>
     <div class="tiles">${gymetTile()}${types.map(t=>{const d=demoOf(t);return d?wsTile(d,true):''}).join('')}${factoryTile()}</div></section>
   <section class="lsec"><div class="sec-head"><span class="eyebrow">چرا اسمارتو</span><h2>همه چیز سر جای خودش</h2></div>
     <div class="feats">${FEATURES.map(([ic,t,d])=>`<div class="feat"><span class="fi">${ICON[ic]}</span><h3>${t}</h3><p>${d}</p></div>`).join('')}</div></section>
