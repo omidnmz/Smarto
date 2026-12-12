@@ -2234,8 +2234,7 @@ function scrLanding(){
   ${amOwner?`<button class="card" data-admin="1" style="text-align:start;cursor:pointer;border-color:var(--accent)"><div class="row"><span class="t">پنل مدیریت سامانه</span><span class="small muted">کاربران، پنل‌ها، پلن‌ها${needReqs.some(r=>!['تأیید شد','رد شد'].includes(r.status))?' · <span class="pill p-warn">درخواست منتظر</span>':''}</span></div></button>`:''}
   ${others.length?`<details class="card"><summary class="row" style="cursor:pointer"><span class="t">همه کسب‌وکارهای سامانه</span><span class="small muted">${fmtN(others.length)}</span></summary><div class="tiles">${others.map(w=>wsTile(w,false)).join('')}</div></details>`:''}
   <section class="lsec" id="samples"><div class="sec-head"><span class="eyebrow">نمونه‌های زنده</span><h2>پنل کسب‌وکار خودت را امتحان کن</h2><p class="muted">روی هر کدام بزن و از چشم مالک، منشی، فروشنده یا هر نقش دیگر ببین. بدون ثبت‌نام.</p></div>
-    <div class="tiles">${types.map(t=>{const d=demoOf(t);return d?wsTile(d,true):''}).join('')}${factoryTile()}</div></section>
-  ${gymetBand()}
+    <div class="tiles">${gymetTile()}${types.map(t=>{const d=demoOf(t);return d?wsTile(d,true):''}).join('')}${factoryTile()}</div></section>
   <section class="lsec"><div class="sec-head"><span class="eyebrow">چرا اسمارتو</span><h2>همه چیز سر جای خودش</h2></div>
     <div class="feats">${FEATURES.map(([ic,t,d])=>`<div class="feat"><span class="fi">${ICON[ic]}</span><h3>${t}</h3><p>${d}</p></div>`).join('')}</div></section>
   <section class="lsec" id="plans"><div class="sec-head"><span class="eyebrow">پلن‌ها</span><h2>ماه اول رایگان؛ با Pro تخصصی‌تر مدیریت کن</h2><p class="muted">همه پلن‌ها ماهانه‌اند و ماه اول هر پنل رایگان است تا با ابزارها آشنا شوی. پلن پایه برای اداره روزمره کافی است و Pro و VIP ابزارهای تخصصی هر صنف را اضافه می‌کنند.</p></div>
@@ -2267,16 +2266,9 @@ const GYMET_AUD=[
     items:['پنل مدیر و پنل پذیرش','ثبت حضور ورزشکارها','لیست بدهکارها و شهریه‌های عقب‌افتاده','صفحهٔ عمومی باشگاه برای معرفی و ثبت‌نام'],
     shots:[['gym-manager-overview','خلاصهٔ پنل مدیر باشگاه']]},
 ];
+const gymetTile=()=>`<button class="tile g-tile" data-gymet="1"><span class="ti g-ti">${GYM_ICON.coach}</span><span class="tile-b"><span class="row" style="justify-content:flex-start;gap:6px"><span class="t">جیمت · باشگاه و مربیگری</span><span class="pill g-pill">اپ جدید</span></span><span class="m">اپ جدید ما برای باشگاه‌ها و مربی‌ها: برنامهٔ تمرین و غذای شاگرد، تیک حرکت‌ها، نمودار پیشرفت، ثبت حضور و شهریه</span></span></button>`;
 const gymShot=(n,alt)=>`<div class="g-ph"><img src="/img/gymet/${n}.webp" alt="${alt}" loading="lazy" width="390" height="844"></div>`;
 const gymGo=(label,cls='')=>`<a class="btn big g-btn ${cls}" href="${GYMET_URL}" target="_blank" rel="noopener">${label}</a>`;
-function gymetBand(){
-  return `<section class="g-band" id="gymet" aria-labelledby="gymet-h">
-    <div><span class="eyebrow">اپ جدید اسمارتو</span><h2 id="gymet-h">جیمت؛ <em>باشگاه و مربیگری</em> در یک اپ</h2>
-      <p class="lead">برنامهٔ تمرین و تغذیهٔ شاگرد، ابزار کار مربی و پنل مدیریت باشگاه، همه در یک جا. روی گوشی، بدون نصب.</p></div>
-    <div class="g-cards">${GYMET_AUD.map(a=>`<div class="g-card"><h3><span class="g-i">${GYM_ICON[a.k]}</span>${a.label}</h3><ul>${a.short.map(i=>`<li>${i}</li>`).join('')}</ul></div>`).join('')}</div>
-    <div class="g-cta">${gymGo('ورود به جیمت')}<button class="btn big g-ghost" data-gymet="1">بیشتر دربارهٔ جیمت</button></div>
-  </section>`;
-}
 function scrGymet(){
   return `<div class="row"><span class="small muted">اسمارتو › جیمت</span><button class="lnk" data-landing="1">بازگشت به صفحهٔ اول</button></div>
   <section class="g-hero">
@@ -2434,7 +2426,6 @@ function renderWs(){
   document.getElementById('gear').hidden=!(ws&&me&&['owner','gm'].includes(me.role));
   document.getElementById('clubBtn').hidden=!(ws&&me&&DESK.includes(me.role)&&!BLD_TYPES.includes(ws.type));
   document.getElementById('wsname').textContent=ws?ws.name:'اسمارتو';
-  const g=document.getElementById('gymBtn');g.hidden=!!ws;g.setAttribute('aria-current',!ws&&uiView==='gymet'?'page':'false');
 }
 function renderWho(){
   const sel=document.getElementById('who');
@@ -2853,7 +2844,6 @@ function openWs(w){
 }
 document.getElementById('back').addEventListener('click',closeWs);
 document.getElementById('acct').addEventListener('click',()=>{if(ws)closeWs();if(!myUid)needLogin(null);else{uiView='account';render();window.scrollTo({top:0})}});
-document.getElementById('gymBtn').addEventListener('click',goGymet);
 document.getElementById('clubBtn').addEventListener('click',()=>{ui.screen='club';armed=null;smsInfo=null;render();window.scrollTo({top:0})});
 document.getElementById('gear').addEventListener('click',()=>{ui.screen='settings';armed=null;render();window.scrollTo({top:0})});
 (()=>{
