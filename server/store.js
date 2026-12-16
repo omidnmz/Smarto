@@ -3,6 +3,7 @@ import { q, pool } from './db.js';
 import { newId, normalizePhone } from './ids.js';
 import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, AccessError } from './access.js';
 import * as costs from './costs.js';
+import * as sales from './sales.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
 export const bus = new EventEmitter();
@@ -21,7 +22,8 @@ const asObject = (d) => {
 // Workspace-level side effects (cost control) run around writes to workspace collections.
 async function hooked(ctx, p, op, data) {
   if (!p.col) return data;
-  return costs.beforeWrite(p, op, data, await wsAccess(ctx, p.wsId));
+  const a = await wsAccess(ctx, p.wsId);
+  return sales.beforeWrite(p, op, await costs.beforeWrite(p, op, data, a), a);
 }
 
 async function cleanPerson(p, data) {
@@ -63,14 +65,19 @@ export async function list(ctx, path) {
 }
 
 export async function add(ctx, path, data) {
+  return (await addDoc(ctx, path, data)).id;
+}
+
+// Adds a doc and also gives back what was stored, for numbers the server handed out.
+export async function addDoc(ctx, path, data) {
   const p = parsePath(path, 'col');
   data = await cleanPerson(p, await checkWrite(ctx, p, 'add', asObject(data)));
   data = await hooked(ctx, p, 'add', data);
   const id = newId();
   await q('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`${path}/${id}`, path, id, data, now()]);
   announce(path);
-  if (p.col) (await costs.afterAdd(p, data)).forEach(announce);
-  return id;
+  if (p.col) [...await costs.afterAdd(p, data), ...await sales.afterAdd(p, id, data)].forEach(announce);
+  return { id, data };
 }
 
 export async function update(ctx, path, data, { replace = false } = {}) {
@@ -91,7 +98,7 @@ export async function update(ctx, path, data, { replace = false } = {}) {
        on conflict(path) do update set data=docs.data || excluded.data, updated_at=excluded.updated_at`;
   await q(sql, [path, parent, id, data, now()]);
   announce(parent);
-  if (p.col) (await costs.afterUpdate(p, data, await wsAccess(ctx, p.wsId))).forEach(announce);
+  if (p.col) [...await costs.afterUpdate(p, data, await wsAccess(ctx, p.wsId)), ...await sales.afterUpdate(p, data)].forEach(announce);
 }
 
 export async function remove(ctx, path) {
@@ -107,7 +114,7 @@ export async function remove(ctx, path) {
   const parent = p.segs.slice(0, -1).join('/');
   const r = await q('delete from docs where path=$1 returning data', [path]);
   announce(parent);
-  if (p.col && r.rows[0]) (await costs.afterRemove(p, r.rows[0].data)).forEach(announce);
+  if (p.col && r.rows[0]) [...await costs.afterRemove(p, r.rows[0].data), ...await sales.afterRemove(p, r.rows[0].data)].forEach(announce);
 }
 
 // Links people the owner added by phone to the account that just logged in with that phone.
