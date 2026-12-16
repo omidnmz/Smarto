@@ -2541,14 +2541,15 @@ async function createWorkspace(o){
   const extra=j?{typeLabel:j.label,jobType:j.id,roleLabels:j.roleLabels||{},labels:j.labels||{},itemsLabel:j.itemsLabel||''}:{};
   if(o.teamSize)extra.teamSize=o.teamSize;
   if(type==='gold')extra.goldRate=0;
-  const wref=await db.collection('workspaces').add({name:o.name,type,ownerUid:o.ownerUid||'',createdAt:now,...extra});
-  const base='workspaces/'+wref.id+'/';
-  const owner=await db.collection(base+'people').add({name:o.owner||'مالک',role:'owner',uid:o.ownerUid||'',phone:o.ownerPhone||'',kind:'employee',commission:0,createdAt:now});
-  for(const n of String(o.staff||'').split('\n').map(x=>x.trim()).filter(Boolean)) await db.collection(base+'people').add({name:n,role:t.staffRole,kind:'employee',commission:APPT_ROLES[type]?40:0,createdAt:now});
-  if(type==='gold'){for(const l of String(o.items||'').split('\n').map(x=>x.trim()).filter(Boolean)){const m=l.split(/\s+[-–]\s+|،|,/);if((m[0]||'').trim())await db.collection(base+'products').add({name:m[0].trim(),weight:toNum(m[1]||''),karat:750,wage:15,stock:1,createdAt:now})}}
-  else if(!t.noItems)for(const it of parseItems(o.items)) await db.collection(base+t.items).add({name:it.name,price:it.price,...(['shop','retail','repair'].includes(type)?{stock:10,min:3}:type==='cafe'||type==='restaurant'?{cat:'سایر',available:true}:{}),createdAt:now});
-  await db.collection(base+'tasks').add({title:'اعضای تیم و '+t.itemsLabel+' را در تنظیمات کامل کن',from:owner.id,to:owner.id,due:TODAY,repeat:'none',category:'سایر',note:o.note||'',done:false,createdAt:now});
-  return {id:wref.id,ownerId:owner.id,ws:{id:wref.id,name:o.name,type,ownerUid:o.ownerUid||'',createdAt:now,...extra}};
+  // The panel and its first records are made by the server in one go, so a dropped connection
+  // never leaves a half-made panel. The owner's person record comes first ("$0" points at it).
+  const docs=[{col:'people',data:{name:o.owner||'مالک',role:'owner',uid:o.ownerUid||'',phone:o.ownerPhone||'',kind:'employee',commission:0}}];
+  for(const n of String(o.staff||'').split('\n').map(x=>x.trim()).filter(Boolean))docs.push({col:'people',data:{name:n,role:t.staffRole,kind:'employee',commission:APPT_ROLES[type]?40:0}});
+  if(type==='gold'){for(const l of String(o.items||'').split('\n').map(x=>x.trim()).filter(Boolean)){const m=l.split(/\s+[-–]\s+|،|,/);if((m[0]||'').trim())docs.push({col:'products',data:{name:m[0].trim(),weight:toNum(m[1]||''),karat:750,wage:15,stock:1}})}}
+  else if(!t.noItems)for(const it of parseItems(o.items))docs.push({col:t.items,data:{name:it.name,price:it.price,...(['shop','retail','repair'].includes(type)?{stock:10,min:3}:type==='cafe'||type==='restaurant'?{cat:'سایر',available:true}:{})}});
+  docs.push({col:'tasks',data:{title:'اعضای تیم و '+t.itemsLabel+' را در تنظیمات کامل کن',from:'$0',to:'$0',due:TODAY,repeat:'none',category:'سایر',note:o.note||'',done:false}});
+  const r=await smarto.createBusiness({name:o.name,type,ownerUid:o.ownerUid||'',createdAt:now,...extra},docs);
+  return {id:r.id,ownerId:r.ids[0],ws:{id:r.id,...r.ws}};
 }
 async function createBusiness(v){
   const tpl=allTemplates().includes(v.type)?v.type:createType;
@@ -2718,7 +2719,7 @@ V.addEventListener('click',async e=>{
     if(!to||!to.length||!text.trim()){toast('متن و گیرنده لازم است');return}
     ui.smsText=text;ui.smsSegFor=seg;
     if(armed!=='sms/'+seg){armed='sms/'+seg;render();return}armed=null;
-    try{const r=await smarto.sms.send({ws:ws.id,to:to.map(c=>({phone:c.phone,name:c.name})),text,kind:promo?'promo':'service',segment:label});toast(r.status==='آزمایشی'?'ثبت شد (حالت آزمایشی، ارسال نشد)':'به '+fmtN(r.count)+' نفر فرستاده شد');ui.smsText=undefined}
+    try{const r=await smarto.sms.send({ws:ws.id,to:to.map(c=>({phone:c.phone,name:c.name})),text,kind:promo?'promo':'service',segment:label});toast(r.status==='آزمایشی'?'ثبت شد (حالت آزمایشی، ارسال نشد)':'پیامک '+fmtN(r.count)+' نفر در صف ارسال است');ui.smsText=undefined}
     catch(e){toast(e.code==='quota'?'اعتبار پیامک این ماه کافی نیست':e.code==='plan_required'?'پیامک در پلن Pro و VIP است':e.code==='sms_failed'?'ارسال پیامک ناموفق بود':'ارسال نشد')}
     smsInfo=null;loadSms();return}
   if(d.redeem){const c=clubCustomers().find(x=>x.key===d.redeem);if(!c)return;ui.openMember=c.key;

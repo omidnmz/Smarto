@@ -170,6 +170,7 @@
     history: (ws, o = {}) => call('GET', '/api/history?' + new URLSearchParams({ ws, ...o })),
     restore: (ws, id) => call('POST', '/api/history/restore', { ws, id }),
     receipt: (path) => call('POST', '/api/receipt', { path }),
+    createBusiness: (ws, docs) => call('POST', '/api/business', { ws, docs }),
     sms: {
       status: (ws) => call('GET', '/api/sms/status?ws=' + encodeURIComponent(ws)),
       send: (body) => call('POST', '/api/sms', body),
