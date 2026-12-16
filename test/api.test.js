@@ -570,6 +570,111 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   assert.ok(s.id);
 });
 
+test('the server enforces what each role may do with records', { skip: !DB && 'TEST_DATABASE_URL not set' }, async (t) => {
+  const admin = await adminClient();
+  let n = 0;
+  // Makes a business of `type` with one team member per role, each logged in.
+  const team = async (type, roles) => {
+    const owner = new Client();
+    const base = 9129990000 + (n += 10);
+    await owner.login('0' + base);
+    const w = await owner.add('workspaces', { name: 'کسب‌وکار ' + type, type });
+    const ws = `workspaces/${w.body.id}`;
+    await admin.patch(ws, { plan: 'pro', paidUntil: '2099-01-01' });
+    const out = { owner, ws, id: {} };
+    let k = 0;
+    for (const role of roles) {
+      const phone = '0' + (base + ++k);
+      const p = await owner.add(`${ws}/people`, { name: role + k, role, phone });
+      const c = new Client();
+      await c.login(phone);
+      out[role + (out[role] ? k : '')] = c;
+      out.id[role + (out.id[role] ? k : '')] = p.body.id;
+    }
+    return out;
+  };
+  const ids = async (c, path) => (await c.get(path)).body.docs.map((d) => d.id).sort();
+
+  await t.test('a waiter cancels an order but cannot delete it; a manager can', async () => {
+    const b = await team('cafe', ['waiter', 'manager']);
+    const o = await b.waiter.add(`${b.ws}/forders`, { date: '2026-12-16', items: [], status: 'جدید' });
+    assert.equal((await b.waiter.call('DELETE', `/api/doc?path=${b.ws}/forders/${o.body.id}`)).status, 403);
+    assert.equal((await b.waiter.patch(`${b.ws}/forders/${o.body.id}`, { status: 'لغو' })).status, 200);
+    assert.equal((await b.manager.call('DELETE', `/api/doc?path=${b.ws}/forders/${o.body.id}`)).status, 200);
+    // Records without money, like tasks, stay deletable by whoever made them.
+    const mine = await b.waiter.add(`${b.ws}/tasks`, { title: 'x', from: b.id.waiter });
+    const theirs = await b.manager.add(`${b.ws}/tasks`, { title: 'y', from: b.id.manager, to: b.id.waiter });
+    assert.equal((await b.waiter.call('DELETE', `/api/doc?path=${b.ws}/tasks/${theirs.body.id}`)).status, 403);
+    assert.equal((await b.waiter.call('DELETE', `/api/doc?path=${b.ws}/tasks/${mine.body.id}`)).status, 200);
+  });
+
+  await t.test('stylists and dentists see and change only their own appointments', async () => {
+    const b = await team('dental', ['staff', 'staff', 'front']);
+    const [s1, s2] = [b.id.staff, b.id.staff2];
+    const a1 = await b.front.add(`${b.ws}/appointments`, { date: '2026-12-16', staff: s1, status: 'رزرو' });
+    const a2 = await b.front.add(`${b.ws}/appointments`, { date: '2026-12-16', staff: s2, status: 'رزرو' });
+    await b.owner.add(`${b.ws}/plans`, { dentist: s2, clientName: 'الف', items: [] });
+    assert.deepEqual(await ids(b.staff, `${b.ws}/appointments`), [a1.body.id]);
+    assert.equal((await ids(b.front, `${b.ws}/appointments`)).length, 2);
+    assert.equal((await b.staff.get(`${b.ws}/plans`)).body.docs.length, 0);
+    assert.equal((await b.staff2.get(`${b.ws}/plans`)).body.docs.length, 1);
+    assert.equal((await b.staff.patch(`${b.ws}/appointments/${a2.body.id}`, { status: 'انجام‌شده' })).status, 403);
+    assert.equal((await b.staff.patch(`${b.ws}/appointments/${a1.body.id}`, { status: 'انجام‌شده', staff: s2 })).status, 200);
+    assert.deepEqual(await ids(b.staff, `${b.ws}/appointments`), [a1.body.id]);
+  });
+
+  await t.test('agents and technicians see only their own records', async () => {
+    const re = await team('realestate', ['agent', 'agent']);
+    await re.owner.add(`${re.ws}/clients`, { name: 'خریدار ۱', agent: re.id.agent });
+    await re.owner.add(`${re.ws}/clients`, { name: 'خریدار ۲', agent: re.id.agent2 });
+    await re.owner.add(`${re.ws}/deals`, { commission: 1, agent: re.id.agent2 });
+    assert.deepEqual((await re.agent.get(`${re.ws}/clients`)).body.docs.map((d) => d.data.name), ['خریدار ۱']);
+    assert.equal((await re.agent.get(`${re.ws}/deals`)).body.docs.length, 0);
+    // A client an agent adds for someone else stays theirs.
+    await re.agent.add(`${re.ws}/clients`, { name: 'خریدار ۳', agent: re.id.agent2 });
+    assert.equal((await re.agent.get(`${re.ws}/clients`)).body.docs.length, 2);
+
+    const rp = await team('repair', ['tech', 'tech']);
+    await rp.owner.add(`${rp.ws}/jobs`, { tech: rp.id.tech, status: 'در صف' });
+    await rp.owner.add(`${rp.ws}/jobs`, { tech: rp.id.tech2, status: 'در صف' });
+    assert.equal((await rp.tech.get(`${rp.ws}/jobs`)).body.docs.length, 1);
+    assert.equal((await rp.owner.get(`${rp.ws}/jobs`)).body.docs.length, 2);
+  });
+
+  await t.test('car sellers do not see buy prices or profit; partners see only their cars', async () => {
+    const b = await team('cars', ['seller', 'partner']);
+    const car = await b.owner.add(`${b.ws}/cars`, { make: 'پژو', buyPrice: 500, price: 700, expenses: [{ amount: 20 }], partners: [{ id: b.id.partner, share: 50 }], status: 'موجود' });
+    await b.owner.add(`${b.ws}/cars`, { make: 'پراید', buyPrice: 100, price: 150, status: 'موجود' });
+    const seen = (await b.seller.get(`${b.ws}/cars`)).body.docs;
+    assert.equal(seen.length, 2);
+    assert.ok(seen.every((c) => c.data.buyPrice === undefined && c.data.expenses === undefined && c.data.partners === undefined));
+    // The seller's sale gets its profit from the stored costs, whatever the browser sent.
+    const d = await b.seller.add(`${b.ws}/cdeals`, { car: car.body.id, price: 800, commission: 10, profit: 999999 });
+    const deal = (await b.owner.get(`${b.ws}/cdeals`)).body.docs.find((x) => x.id === d.body.id);
+    assert.equal(deal.data.profit, 800 - 520 + 10);
+    assert.equal((await b.seller.get(`${b.ws}/cdeals`)).body.docs[0].data.profit, undefined);
+    // Changing a car does not let the seller touch or wipe the buy price.
+    await b.seller.call('PUT', '/api/doc', { path: `${b.ws}/cars/${car.body.id}`, data: { make: 'پژو', price: 750, buyPrice: 1 } });
+    const after = (await b.owner.get(`${b.ws}/cars`)).body.docs.find((x) => x.id === car.body.id);
+    assert.equal(after.data.buyPrice, 500);
+    assert.equal(after.data.price, 750);
+    // A partner sees only the cars they hold a share in.
+    assert.deepEqual(await ids(b.partner, `${b.ws}/cars`), [car.body.id]);
+  });
+
+  await t.test('a branch cannot confirm its own payment', async () => {
+    const b = await team('store', ['branch']);
+    const pay = await b.branch.add(`${b.ws}/payments`, { amount: 100, confirmed: true });
+    const row = async () => (await b.owner.get(`${b.ws}/payments`)).body.docs.find((x) => x.id === pay.body.id).data;
+    assert.equal((await row()).confirmed, false);
+    await b.branch.patch(`${b.ws}/payments/${pay.body.id}`, { confirmed: true, amount: 120 });
+    assert.equal((await row()).confirmed, false);
+    assert.equal((await row()).amount, 120);
+    await b.owner.patch(`${b.ws}/payments/${pay.body.id}`, { confirmed: true });
+    assert.equal((await row()).confirmed, true);
+  });
+});
+
 test('nobody gets into an account or a business by typing a phone number', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const admin = await adminClient();
   const owner = new Client();
