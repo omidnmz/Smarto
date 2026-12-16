@@ -501,3 +501,51 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   assert.equal((await staff.add('workspaces', { name: 'پنل خودم', type: 'retail' })).status, 200);
   assert.ok(s.id);
 });
+
+test('every change is kept in the history, and deleted records come back', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const cashier = new Client();
+  const admin = await adminClient();
+  await owner.login('09126660001');
+  const w = await owner.add('workspaces', { name: 'سوپر تاریخچه', type: 'retail' });
+  const wsId = w.body.id;
+  const ws = `workspaces/${wsId}`;
+  await owner.add(`${ws}/people`, { name: 'فروشنده', role: 'seller', phone: '09126660002' });
+  await cashier.login('09126660002');
+  const s = await cashier.add(`${ws}/rsales`, { amount: 100, method: 'نقد' });
+  await cashier.patch(`${ws}/rsales/${s.body.id}`, { amount: 80 });
+  await owner.call('DELETE', `/api/doc?path=${ws}/rsales/${s.body.id}`);
+  assert.equal((await owner.get(`${ws}/rsales`)).body.docs.length, 0);
+
+  const h = (await owner.call('GET', `/api/history?ws=${wsId}&col=rsales`)).body.items;
+  assert.deepEqual(h.map((x) => x.op), ['delete', 'update', 'add']);
+  assert.equal(h[1].before.amount, 100);
+  assert.equal(h[1].after.amount, 80);
+  assert.equal(h[1].byPhone, '09126660002');
+  assert.equal(h[0].before.amount, 80);
+  // Staff do not read the history or restore.
+  assert.equal((await cashier.call('GET', `/api/history?ws=${wsId}`)).status, 403);
+  assert.equal((await cashier.call('POST', '/api/history/restore', { ws: wsId, id: h[0].id })).status, 403);
+  // The owner brings the sale back, once.
+  assert.equal((await owner.call('POST', '/api/history/restore', { ws: wsId, id: h[0].id })).status, 200);
+  const back = (await owner.get(`${ws}/rsales`)).body.docs;
+  assert.equal(back.length, 1);
+  assert.equal(back[0].id, s.body.id);
+  assert.equal(back[0].data.amount, 80);
+  assert.equal((await owner.call('POST', '/api/history/restore', { ws: wsId, id: h[0].id })).body.error, 'already_restored');
+  // Strangers see nothing.
+  assert.equal((await new Client().call('GET', `/api/history?ws=${wsId}`)).status, 404);
+
+  // Deleting the whole business hides it, but the admin can bring it back with everything in it.
+  assert.equal((await owner.call('DELETE', `/api/doc?path=${ws}`)).status, 200);
+  assert.ok(!(await owner.get('workspaces')).body.docs.some((x) => x.id === wsId));
+  assert.equal((await cashier.get(`${ws}/rsales`)).status, 403);
+  assert.equal((await owner.add(`${ws}/rsales`, { amount: 1 })).status, 403);
+  const row = (await admin.call('GET', '/api/admin/overview')).body.workspaces.find((x) => x.id === wsId);
+  assert.equal(row.deleted, true);
+  // The owner cannot undelete it themselves.
+  assert.equal((await owner.patch(ws, { deletedAt: null })).status, 404);
+  await admin.patch(ws, { deletedAt: null, deletedBy: null });
+  assert.ok((await owner.get('workspaces')).body.docs.some((x) => x.id === wsId));
+  assert.equal((await owner.get(`${ws}/rsales`)).body.docs.length, 1);
+});

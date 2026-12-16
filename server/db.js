@@ -46,6 +46,22 @@ alter table users add column if not exists last_login bigint;
 alter table users add column if not exists password_hash text;
 alter table users add column if not exists failed_logins int not null default 0;
 alter table users add column if not exists locked_until bigint not null default 0;
+-- Every change to a business's records: who, when, and the record before and after.
+-- A deleted record lives on here and can be brought back.
+create table if not exists history (
+  id bigserial primary key,
+  ws_id text not null,
+  col text not null,
+  doc_id text not null,
+  op text not null,
+  by_uid text,
+  by_phone text,
+  at bigint not null,
+  before jsonb,
+  after jsonb,
+  restored_at bigint
+);
+create index if not exists history_ws_idx on history(ws_id, id desc);
 create index if not exists docs_parent_idx on docs(parent);
 create index if not exists docs_people_uid_idx on docs((data->>'uid')) where parent like 'workspaces/%/people';
 create index if not exists docs_people_phone_idx on docs((data->>'phone')) where parent like 'workspaces/%/people';

@@ -81,6 +81,8 @@
     login: (phone, password) => call('POST', '/api/auth/login', { phone, password }),
     setPassword: (current, next) => call('POST', '/api/auth/password', { current, next }),
     logout: () => call('POST', '/api/auth/logout', {}),
+    history: (ws, o = {}) => call('GET', '/api/history?' + new URLSearchParams({ ws, ...o })),
+    restore: (ws, id) => call('POST', '/api/history/restore', { ws, id }),
     sms: {
       status: (ws) => call('GET', '/api/sms/status?ws=' + encodeURIComponent(ws)),
       send: (body) => call('POST', '/api/sms', body),

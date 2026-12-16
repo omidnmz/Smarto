@@ -55,7 +55,7 @@ async function findWs(key, host) {
     r = await q(`select id, data from docs where parent='workspaces' and (data->'page'->>'slug'=$1 or id=$1) limit 1`, [key]);
   }
   const row = r.rows[0];
-  if (!row || !row.data.page?.on) throw new AccessError(404, 'not_found');
+  if (!row || !row.data.page?.on || row.data.deletedAt) throw new AccessError(404, 'not_found');
   return { id: row.id, ws: row.data };
 }
 

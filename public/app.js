@@ -1617,7 +1617,7 @@ function scrAdmin(){
   if(!amOwner)return empty('این بخش فقط برای مدیر سامانه است.');
   if(!adm){loadAdmin();return `<div class="row"><h2>مدیریت سامانه</h2><button class="lnk" data-landing="1">بازگشت</button></div>${empty('در حال بارگذاری…')}`}
   const tab=ui.admTab||'home', q=(ui.admQ||'').trim();
-  const real=adm.workspaces.filter(w=>!w.example), wsById=Object.fromEntries(adm.workspaces.map(w=>[w.id,w]));
+  const real=adm.workspaces.filter(w=>!w.example&&!w.deleted), gone=adm.workspaces.filter(w=>w.deleted), wsById=Object.fromEntries(adm.workspaces.map(w=>[w.id,w]));
   const week=Date.now()-7*864e5;
   const pending=needReqs.filter(r=>!['تأیید شد','رد شد'].includes(r.status)).length;
   const head=`<div class="row"><h2>مدیریت سامانه</h2><div class="row" style="gap:8px"><button class="chip" data-admreload="1">به‌روزرسانی</button><button class="lnk" data-landing="1">بازگشت</button></div></div>
@@ -1649,7 +1649,8 @@ function scrAdmin(){
     const pf=ui.admPlan||'همه';
     const list=real.filter(w=>(pf==='همه'||w.plan===pf)&&(!q||String(w.name||'').includes(q)||toEn(w.ownerPhone).includes(toEn(q)))).sort((a,b)=>(b.lastActive||0)-(a.lastActive||0));
     return head+search('جستجوی نام کسب‌وکار یا شماره مالک')+`<div class="chips">${[['همه','همه'],['basic','پایه'],['pro','Pro'],['vip','VIP']].map(([k,l])=>`<button class="chip" data-admplan="${k}" aria-pressed="${pf===k}">${l} (${fmtN(k==='همه'?real.length:real.filter(w=>w.plan===k).length)})</button>`).join('')}</div>
-      <section class="card"><div class="row"><h3>پنل‌ها</h3><span class="small muted">${fmtN(list.length)} پنل · به ترتیب آخرین فعالیت</span></div>${list.length?`<ul class="list">${list.slice(0,150).map(admWsRow).join('')}</ul>`:empty('پنلی پیدا نشد.')}</section>`;
+      <section class="card"><div class="row"><h3>پنل‌ها</h3><span class="small muted">${fmtN(list.length)} پنل · به ترتیب آخرین فعالیت</span></div>${list.length?`<ul class="list">${list.slice(0,150).map(admWsRow).join('')}</ul>`:empty('پنلی پیدا نشد.')}</section>
+      ${gone.length?`<section class="card"><div class="row"><h3>پنل‌های حذف‌شده</h3><span class="small muted">${fmtN(gone.length)} پنل</span></div><p class="small muted" style="margin:0">داده‌های پنل حذف‌شده نگه داشته می‌شود و فقط تو آن را می‌بینی.</p><ul class="list">${gone.map(w=>`<li class="done"><div class="grow"><div class="t">${esc(w.name||'بی‌نام')} <span class="small muted">${esc(w.typeLabel||TYPE_LABEL[w.type]||w.type||'')}</span></div><div class="m">${w.ownerPhone?'<span class="num">'+esc(w.ownerPhone)+'</span> · ':''}حذف ${ago(w.deletedAt)}</div></div><button class="chip" data-admundel="${w.id}">بازگرداندن</button></li>`).join('')}</ul></section>`:''}`;
   }
   return head+(upgradeInbox()+needInbox()||empty('درخواستی نیست.'));
 }
@@ -1658,7 +1659,7 @@ function admWsRow(w){
     <div class="m">${w.ownerPhone?'<span class="num">'+esc(w.ownerPhone)+'</span> · ':''}${fmtN(w.people)} نفر · ساخته ${jd(tsDay(w.createdAt))} · فعالیت ${ago(w.lastActive)}</div>
     ${(()=>{const n=daysLeft(w);return `<div class="row" style="justify-content:flex-start;gap:6px"><span class="pill ${n<0?'p-bad':n<=7?'p-warn':'p-ok'}">${n<0?'تمام شده':inTrial(w)?'ماه رایگان':'اشتراک'} تا ${jd(wsUntil(w))}</span><button class="chip" data-admext="${w.id}">+۱ ماه</button><input class="inline" type="date" value="${wsUntil(w)}" data-admuntil="${w.id}" aria-label="اعتبار تا"></div>`})()}
     <div class="row" style="justify-content:flex-start;gap:6px;margin-top:4px"><select class="inline" data-admsetplan="${w.id}" aria-label="پلن">${opts(Object.entries(PLANS),w.plan==='pro'||w.plan==='vip'?w.plan:'basic')}</select><button class="chip" data-open="${w.id}">باز کردن</button>
-    <button class="lnk del ${armed==='admdel/'+w.id?'armed':''}" data-admdel="${w.id}">${armed==='admdel/'+w.id?'همه داده‌ها پاک شود؟':'حذف پنل'}</button></div></div></li>`;
+    <button class="lnk del ${armed==='admdel/'+w.id?'armed':''}" data-admdel="${w.id}">${armed==='admdel/'+w.id?'پنل حذف شود؟ (قابل بازگشت)':'حذف پنل'}</button></div></div></li>`;
 }
 
 
@@ -2359,6 +2360,37 @@ function teamGroup(title,list,roles,isStore,hint){
       ${p.id!==me.id?delBtn('people',p.id):''}</li>`).join('')}</ul>`:empty('هنوز کسی اضافه نشده است.')}
   </section>`;
 }
+// ---------- change history (owner and GM) ----------
+let hist=null, histBusy=false;
+const COL_FA={people:'تیم',products:'کالا',sales:'فروش',orders:'سفارش کالا',payments:'پرداخت',tasks:'کار',ideas:'ایده',content:'محتوا',costs:'هزینه',salaries:'حقوق',services:'خدمت',clients:'مشتری',appointments:'نوبت',sorders:'سفارش آنلاین',menu:'منو',forders:'سفارش',inventory:'انبار',jobs:'پذیرش تعمیر',parts:'قطعه',rsales:'فروش',ledger:'نسیه',checks:'چک',gsales:'فاکتور طلا',listings:'فایل ملک',visits:'بازدید',deals:'قرارداد',plans:'طرح درمان',cars:'ماشین',cdeals:'فروش ماشین',purchases:'خرید',members:'عضو باشگاه',units:'واحد',dues:'شارژ',tickets:'درخواست',notices:'اطلاعیه'};
+const OP_FA={add:'ثبت کرد',update:'تغییر داد',set:'تغییر داد',delete:'حذف کرد',restore:'برگرداند'};
+const KEY_FA={amount:'مبلغ',price:'قیمت',status:'وضعیت',paid:'پرداخت',qty:'تعداد',stock:'موجودی',name:'نام',title:'عنوان',date:'تاریخ',time:'ساعت',method:'روش پرداخت',pay:'پرداخت',discount:'تخفیف',confirmed:'تأیید',role:'نقش',note:'یادداشت',staff:'متخصص',total:'جمع',commission:'کمیسیون',profit:'سود',buyPrice:'قیمت خرید',items:'اقلام',payments:'پرداخت‌ها'};
+async function loadHist(more){if(!ws||histBusy)return;histBusy=true;
+  try{const o={};if(ui.histCol)o.col=ui.histCol;if(more&&hist&&hist.items.length)o.before=hist.items[hist.items.length-1].id;
+    const r=await smarto.history(ws.id,o);hist={items:[...(more&&hist?hist.items:[]),...r.items],end:r.items.length<100}}
+  catch(e){toast('تاریخچه خوانده نشد');hist={items:[],end:true}}
+  histBusy=false;if(ui.screen==='history')render()}
+const recTitle=d=>{if(!d)return '';const t=d.title||d.name||d.clientName||d.customer||d.buyer||d.person||d.make&&(d.make+' '+(d.model||''))||d.no&&('واحد '+d.no)||'';
+  const amt=+d.amount||+d.price||+d.total||(Array.isArray(d.items)?d.items.reduce((a,x)=>a+(+x.price||0)*(+x.qty||1),0):0);
+  return [t,amt?fmtN(amt)+' تومان':''].filter(Boolean).join(' · ')};
+const shortVal=v=>v===true?'بله':v===false?'خیر':v==null||v===''?'—':typeof v==='object'?'…':typeof v==='number'?fmtN(v):String(v).slice(0,40);
+function histDiff(h){if(h.op!=='update'&&h.op!=='set')return '';const b=h.before||{},a=h.after||{};
+  const keys=[...new Set([...Object.keys(b),...Object.keys(a)])].filter(k=>!['updatedAt','createdAt'].includes(k)&&JSON.stringify(b[k])!==JSON.stringify(a[k]));
+  return keys.slice(0,5).map(k=>`${esc(KEY_FA[k]||k)}: ${esc(shortVal(b[k]))} ← ${esc(shortVal(a[k]))}`).join(' · ')+(keys.length>5?' …':'')}
+function histWho(h){const p=h.byUid&&state.people.find(x=>x.uid===h.byUid);return p?esc(p.name):h.byUid&&h.byUid===ws.ownerUid?'مالک':h.byPhone?'<span class="num">'+esc(h.byPhone)+'</span>':'سامانه'}
+function scrHistory(){
+  if(!hist){loadHist();return `<div class="row"><h2>تاریخچه تغییرات</h2><button class="lnk" data-histback="1">بازگشت</button></div>${empty('در حال بارگذاری…')}`}
+  const cols=[...new Set(colsFor(ws.type))].filter(c=>COL_FA[c]&&c!=='smslog');
+  const dels=hist.items.filter(h=>h.op==='delete'&&!h.restoredAt).length;
+  return `<div class="row"><h2>تاریخچه تغییرات</h2><button class="lnk" data-histback="1">بازگشت</button></div>
+  <p class="small muted" style="margin:0">هر ثبت، تغییر و حذف اینجا می‌ماند. چیزی که حذف شده با «برگرداندن» سر جایش برمی‌گردد.${dels?' '+fmtN(dels)+' مورد حذف‌شده در این فهرست هست.':''}</p>
+  <div class="chips"><button class="chip" data-histcol="" aria-pressed="${!ui.histCol}">همه</button>${cols.map(c=>`<button class="chip" data-histcol="${c}" aria-pressed="${ui.histCol===c}">${COL_FA[c]}</button>`).join('')}</div>
+  <section class="card">${hist.items.length?`<ul class="list">${hist.items.map(h=>{const d=h.after||h.before;return `<li><div class="grow"><div class="t">${histWho(h)} <span class="small muted">${OP_FA[h.op]||h.op}:</span> ${esc(COL_FA[h.col]||h.col)}${h.op==='delete'?' <span class="pill p-bad">حذف</span>':''}${h.restoredAt?' <span class="pill p-ok">برگشت</span>':''}</div>
+      <div class="m">${esc(recTitle(d))}</div>${histDiff(h)?`<div class="m">${histDiff(h)}</div>`:''}<div class="m muted">${jd(tsDay(h.at))} · ${new Date(h.at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</div></div>
+      ${h.op==='delete'&&!h.restoredAt?`<button class="lnk ${armed==='rs/'+h.id?'armed':''}" data-restore="${h.id}">${armed==='rs/'+h.id?'برگردد؟':'برگرداندن'}</button>`:''}</li>`}).join('')}</ul>
+    ${hist.end?'':'<button class="lnk" data-histmore="1">موارد قدیمی‌تر</button>'}`:empty('هنوز تغییری ثبت نشده است.')}</section>`;
+}
+
 function scrSettings(){
   const isStore=ws.type==='store', t=TEMPLATES[ws.type]||TEMPLATES.store;
   const roles=Object.entries(rolesOf());
@@ -2374,6 +2406,7 @@ function scrSettings(){
     <label class="small muted">چند نفره<select class="inline" data-wsteam="1" style="width:100%">${opts([['','انتخاب نشده'],...TEAM_SIZES],ws.teamSize||'')}</select></label>
     <div class="row" style="justify-content:flex-start;gap:8px"><span class="small muted">پلن:</span>${amOwner?`<select class="inline" data-wsplan="1">${opts(Object.entries(PLANS),planOf(ws))}</select>`:planPill(ws)}${!amOwner&&!isPaid()&&(ws.type==='cafe'||ws.type==='restaurant')&&me.role==='owner'?'<button class="chip" data-go="cost">ارتقا و کاست کنترل</button>':''}</div></section>
   ${pageCard()}
+  <button class="card" data-gohist="1" style="text-align:start;cursor:pointer"><div class="row"><span class="t">تاریخچه تغییرات</span><span class="lnk">باز کن</span></div><div class="m">چه کسی، کی، چه چیزی را ثبت، عوض یا حذف کرد؛ و برگرداندن چیزهای حذف‌شده.</div></button>
   ${teamGroup('کارمندان',emps,roles,isStore)}
   ${teamGroup('متخصصان و همکاران بیرونی',specs,roles,isStore,'مثلاً عکاس محصول، مشاور مالی، طراح، ادمین اینستاگرام. هر متخصص فقط بخش «کارها» را می‌بیند تا کار و درخواست بگیرد و گزارش بدهد.')}
   <section class="card"><h3>افزودن کارمند یا متخصص</h3><form class="f" data-form="person">
@@ -2441,7 +2474,7 @@ async function createBusiness(v){
 }
 function closeWs(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];ws=null;me=null;ls.set('ws','');uiView='landing';resetState();render();window.scrollTo({top:0})}
 
-const SCREENS={bdash:scrBDash,units:scrUnits,dues:scrDues,tickets:scrTickets,settings:scrSettings,club:scrClub,debts:scrDebts,cost:scrCost,cprofit:scrCProfit,gprofit:scrGProfit,fsales:scrFSales,pos:scrPos,kitchen:scrKitchen,menu:scrMenu,rdash:scrRDash,jobs:scrJobs,myjobs:scrMyJobs,parts:scrParts,rhome:scrRHome,rsell:scrRSell,ghome:scrGHome,plans:scrPlans,cdash:scrCDash,ccars:scrCCars,leads:scrLeads,cvisits:scrCVisits,cdeals:scrCDeals,pshare:scrPShare,gsell:scrGSell,gstock:scrGStock,edash:scrEDash,listings:scrListings,buyers:scrBuyers,visits:scrVisits,edeals:scrEDeals,nasieh:scrNasieh,checks:scrChecks,ssales:scrSSales,sorders:scrSOrders,ship:scrShip,stock:scrStock,customers:scrCustomers,income:scrIncome,appts:scrAppts,myappts:scrMyAppts,clients:scrClients,earn:scrEarn,home:scrHome,tasks:scrTasks,money:scrMoney,ideas:scrIdeas,branches:scrBranches,content:scrContent,report:scrReport,order:scrOrder,payments:scrPayments};
+const SCREENS={history:scrHistory,bdash:scrBDash,units:scrUnits,dues:scrDues,tickets:scrTickets,settings:scrSettings,club:scrClub,debts:scrDebts,cost:scrCost,cprofit:scrCProfit,gprofit:scrGProfit,fsales:scrFSales,pos:scrPos,kitchen:scrKitchen,menu:scrMenu,rdash:scrRDash,jobs:scrJobs,myjobs:scrMyJobs,parts:scrParts,rhome:scrRHome,rsell:scrRSell,ghome:scrGHome,plans:scrPlans,cdash:scrCDash,ccars:scrCCars,leads:scrLeads,cvisits:scrCVisits,cdeals:scrCDeals,pshare:scrPShare,gsell:scrGSell,gstock:scrGStock,edash:scrEDash,listings:scrListings,buyers:scrBuyers,visits:scrVisits,edeals:scrEDeals,nasieh:scrNasieh,checks:scrChecks,ssales:scrSSales,sorders:scrSOrders,ship:scrShip,stock:scrStock,customers:scrCustomers,income:scrIncome,appts:scrAppts,myappts:scrMyAppts,clients:scrClients,earn:scrEarn,home:scrHome,tasks:scrTasks,money:scrMoney,ideas:scrIdeas,branches:scrBranches,content:scrContent,report:scrReport,order:scrOrder,payments:scrPayments};
 
 // ---------- render ----------
 // Owners, managers, the platform admin and anyone looking at a sample may view the panel as any role.
@@ -2475,8 +2508,8 @@ function render(){
   const v=document.getElementById('view'), nav=document.getElementById('nav');
   if(!me){v.dataset.k='';v.classList.remove('wide');v.innerHTML=empty(loaded.has('people')?'تو هنوز عضو این کسب‌وکار نیستی.':'در حال بارگذاری…');nav.innerHTML='';return}
   const items=navFor(me.role);
-  if(ui.screen==='settings'&&!['owner','gm'].includes(me.role))ui.screen=null;
-  if(ui.screen!=='settings'&&!items.some(i=>i[0]===ui.screen)) ui.screen=items[0][0];
+  if((ui.screen==='settings'||ui.screen==='history')&&!['owner','gm'].includes(me.role))ui.screen=null;
+  if(ui.screen!=='settings'&&ui.screen!=='history'&&!items.some(i=>i[0]===ui.screen)) ui.screen=items[0][0];
   const mt=myTasks(), badge=[...mt.received,...mt.mine].filter(t=>!t.done&&(isLate(t)||t.due===TODAY)).length;
   nav.innerHTML=items.filter(i=>i[1]).map(([k,l])=>`<button data-screen="${k}"${ui.screen===k?' aria-current="page"':''}>${ICON[k]}<span>${l}</span>${k==='tasks'&&badge?`<span class="badge">${fmtN(badge)}</span>`:''}</button>`).join('');
   const keep=saveForms();
@@ -2514,7 +2547,8 @@ V.addEventListener('click',async e=>{
     try{await smarto.admin.block(u.id,!u.blocked);u.blocked=!u.blocked;toast(u.blocked?'حساب '+u.phone+' مسدود شد':'مسدودی برداشته شد')}catch(e){toast('انجام نشد')}render();return}
   if(d.admext){const w=adm&&adm.workspaces.find(x=>x.id===d.admext);if(!w)return;const u=extendMonth(w);const ok=await write(()=>db.doc('workspaces/'+w.id).update({paidUntil:u}),'اعتبار تا '+jd(u)+' تمدید شد');if(ok){w.paidUntil=u;render()}return}
   if(d.admdel){if(armed!=='admdel/'+d.admdel){armed='admdel/'+d.admdel;render();return}armed=null;
-    const ok=await write(()=>db.doc('workspaces/'+d.admdel).delete(),'پنل حذف شد');if(ok&&adm){adm.workspaces=adm.workspaces.filter(w=>w.id!==d.admdel);render()}return}
+    const ok=await write(()=>db.doc('workspaces/'+d.admdel).delete(),'پنل حذف شد');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===d.admdel);if(w){w.deleted=true;w.deletedAt=Date.now()}render()}return}
+  if(d.admundel){const ok=await write(()=>db.doc('workspaces/'+d.admundel).update({deletedAt:null,deletedBy:null}),'پنل برگشت');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===d.admundel);if(w)w.deleted=false;render()}return}
   if(d.gymet){goGymet();return}
   if(d.landing){if(location.pathname==='/gymet')history.pushState(null,'','/');uiView='landing';render();window.scrollTo({top:0});return}
   if(d.need){needJob=d.need==='factory'?'کارخانه':'';if(!myUid){needLogin('need');return}uiView='need';render();if(needJob){const j=document.getElementById('nd-job');if(j&&!j.value)j.value=needJob}window.scrollTo({top:0});return}
@@ -2523,6 +2557,11 @@ V.addEventListener('click',async e=>{
   if(d.delreq){if(armed!=='req/'+d.delreq){armed='req/'+d.delreq;render();return}armed=null;try{await db.doc('requests/'+d.delreq).delete();toast('حذف شد')}catch(e){toast('حذف نشد')}return}
   if(d.open){const w=workspaces.find(x=>x.id===d.open);if(w){openWs(w);window.scrollTo({top:0})}return}
   if(d.closeset){ui.screen=null;render();return}
+  if(d.gohist){ui.screen='history';hist=null;ui.histCol='';armed=null;render();window.scrollTo({top:0});return}
+  if(d.histcol!==undefined){ui.histCol=d.histcol;hist=null;render();return}
+  if(d.histmore){loadHist(true);return}
+  if(d.histback){ui.screen='settings';render();window.scrollTo({top:0});return}
+  if(d.restore){if(armed!=='rs/'+d.restore){armed='rs/'+d.restore;render();return}armed=null;try{await smarto.restore(ws.id,+d.restore);const h=hist&&hist.items.find(x=>x.id===+d.restore);if(h)h.restoredAt=Date.now();toast('برگشت')}catch(e){toast(e.code==='exists'?'این مورد همین حالا هست':e.code==='already_restored'?'قبلاً برگشته است':e.status===402?'اشتراک تمام شده؛ اول تمدید کن':'برنگشت')}render();return}
   if(d.go){ui.screen=d.go;if(d.mtab)ui.moneyTab=d.mtab;if(d.ctab)ui.costTab=d.ctab;if(d.cat){ui.taskCat=d.cat}if(d.ost)ui.ost=d.ost;if(d.jst)ui.jst=d.jst;render();window.scrollTo({top:0});return}
   if(d.period){ui.period=d.period;render();return}
   if(d.source){ui.source=d.source;render();return}

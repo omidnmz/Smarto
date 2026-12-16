@@ -63,7 +63,9 @@ export async function wsAccess(ctx, wsId) {
   if (ctx.wsCache.has(wsId)) return ctx.wsCache.get(wsId);
   const ws = await loadWs(wsId);
   let a = { read: false, write: false, role: null, owner: false, ws };
-  if (ws) {
+  // A deleted business is gone for everyone but the platform admin, who can bring it back.
+  if (ws?.deletedAt && !isAdmin(ctx.user)) a.ws = null;
+  else if (ws) {
     if (isAdmin(ctx.user)) a = { read: true, write: true, role: 'owner', owner: true, ws };
     else if (ctx.user && ws.ownerUid === ctx.user.id) a = { read: true, write: true, role: 'owner', owner: true, ws };
     else {
@@ -121,7 +123,7 @@ export async function checkWrite(ctx, p, op, data) {
       if (admin) return data;
       await assertCanAddPanel(ctx.user);
       // Only the platform admin chooses a panel's plan.
-      const { example, order, legacy, plan, smsQuota, paidUntil, ...rest } = data || {};
+      const { example, order, legacy, plan, smsQuota, paidUntil, deletedAt, deletedBy, ...rest } = data || {};
       return { ...rest, ownerUid: ctx.user.id };
     }
     const a = await wsAccess(ctx, p.wsId);
@@ -129,7 +131,7 @@ export async function checkWrite(ctx, p, op, data) {
     if (!(a.owner || (a.write && a.role === 'gm'))) deny();
     if (data && 'page' in data) data = { ...data, page: await cleanPage(data.page, p.wsId, a.ws.page, admin) };
     if (!admin && data) {
-      const { example, order, legacy, ownerUid, plan, smsQuota, paidUntil, ...rest } = data;
+      const { example, order, legacy, ownerUid, plan, smsQuota, paidUntil, deletedAt, deletedBy, ...rest } = data;
       return rest;
     }
     return data;
@@ -158,7 +160,8 @@ export async function checkWrite(ctx, p, op, data) {
 // user only works in as team staff do not count, and panels made before this rule stay.
 export async function assertCanAddPanel(user) {
   const r = await q(
-    `select data from docs where parent='workspaces' and data->>'ownerUid'=$1 and coalesce(data->>'example','false')<>'true'`,
+    `select data from docs where parent='workspaces' and data->>'ownerUid'=$1 and coalesce(data->>'example','false')<>'true'
+     and data->>'deletedAt' is null`,
     [user.id],
   );
   if (!r.rows.length) return;
@@ -171,7 +174,7 @@ export async function workspaceFilter(ctx) {
   if (isAdmin(ctx.user)) return { sql: 'true', params: [] };
   if (!ctx.user) return { sql: `(data->>'example')='true'`, params: [] };
   return {
-    sql: `((data->>'example')='true' or data->>'ownerUid'=$U or id in (
+    sql: `data->>'deletedAt' is null and ((data->>'example')='true' or data->>'ownerUid'=$U or id in (
       select split_part(parent,'/',2) from docs where parent like 'workspaces/%/people' and data->>'uid'=$U))`,
     params: [ctx.user.id],
   };

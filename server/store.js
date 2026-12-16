@@ -35,6 +35,18 @@ async function cleanPerson(p, data) {
   return data;
 }
 
+// Records a change in the business's history: who, when, and the record before and after.
+// A deleted record lives on there and the owner can bring it back.
+const SKIP_HISTORY = new Set(['smslog']);
+async function log(ctx, p, op, id, before, after) {
+  if (!p.wsId || !p.col || SKIP_HISTORY.has(p.col)) return;
+  await q(
+    'insert into history(ws_id,col,doc_id,op,by_uid,by_phone,at,before,after) values($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+    [p.wsId, p.col, id, op, ctx.user?.id || null, ctx.user?.phone || null, now(), before, after],
+  );
+}
+const storedDoc = async (path) => (await q('select data from docs where path=$1', [path])).rows[0]?.data || null;
+
 export async function list(ctx, path) {
   const p = parsePath(path, 'col');
   await assertRead(ctx, p);
@@ -68,6 +80,7 @@ export async function add(ctx, path, data) {
   data = await hooked(ctx, p, 'add', data);
   const id = newId();
   await q('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`${path}/${id}`, path, id, data, now()]);
+  await log(ctx, p, 'add', id, null, data);
   announce(path);
   if (p.col) (await costs.afterAdd(p, data)).forEach(announce);
   return id;
@@ -84,12 +97,14 @@ export async function update(ctx, path, data, { replace = false } = {}) {
     const ex = await q('select 1 from docs where path=$1', [path]);
     if (!ex.rows[0]) throw new AccessError(404, 'not_found');
   }
+  const before = p.col ? await storedDoc(path) : null;
   const sql = replace
     ? `insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)
        on conflict(path) do update set data=excluded.data, updated_at=excluded.updated_at`
     : `insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)
        on conflict(path) do update set data=docs.data || excluded.data, updated_at=excluded.updated_at`;
-  await q(sql, [path, parent, id, data, now()]);
+  const w = await q(`${sql} returning data`, [path, parent, id, data, now()]);
+  await log(ctx, p, before ? (replace ? 'set' : 'update') : 'add', id, before, w.rows[0]?.data || data);
   announce(parent);
   if (p.col) (await costs.afterUpdate(p, data, await wsAccess(ctx, p.wsId))).forEach(announce);
 }
@@ -99,15 +114,56 @@ export async function remove(ctx, path) {
   if (p.segs.length === 2 && p.top === 'workspaces') {
     const a = await wsAccess(ctx, p.wsId);
     if (!a.owner) throw new AccessError(403, 'permission_denied');
-    await q(`delete from docs where path=$1 or path like $2`, [path, `${path}/%`]);
+    // Kept, hidden and read-only: only the platform admin can see it and bring it back.
+    await q(`update docs set data = data || $2::jsonb, updated_at=$3 where path=$1`,
+      [path, JSON.stringify({ deletedAt: now(), deletedBy: ctx.user.id }), now()]);
     announce('workspaces');
     return;
   }
   await checkWrite(ctx, p, 'delete', null);
   const parent = p.segs.slice(0, -1).join('/');
   const r = await q('delete from docs where path=$1 returning data', [path]);
+  if (r.rows[0]) await log(ctx, p, 'delete', p.segs[3], r.rows[0].data, null);
   announce(parent);
   if (p.col && r.rows[0]) (await costs.afterRemove(p, r.rows[0].data)).forEach(announce);
+}
+
+// The history of a business, newest first, for its owner and GM.
+export async function history(ctx, wsId, { before, col } = {}) {
+  const a = await wsAccess(ctx, wsId);
+  if (!a.ws || !a.read) throw new AccessError(404, 'not_found');
+  if (!(a.owner || a.role === 'gm') || (a.ws.example && !isAdmin(ctx.user))) throw new AccessError(403, 'permission_denied');
+  const params = [wsId];
+  let where = 'ws_id=$1';
+  if (Number(before) > 0) { params.push(Number(before)); where += ` and id<$${params.length}`; }
+  if (col) { params.push(String(col)); where += ` and col=$${params.length}`; }
+  const r = await q(`select * from history where ${where} order by id desc limit 100`, params);
+  return r.rows.map((x) => ({
+    id: Number(x.id), col: x.col, docId: x.doc_id, op: x.op, byUid: x.by_uid, byPhone: x.by_phone,
+    at: Number(x.at), before: x.before, after: x.after, restoredAt: Number(x.restored_at) || null,
+  }));
+}
+
+// Brings a deleted record back, as it was, under its old id. Stock and other side effects run
+// as for a new record.
+export async function restore(ctx, wsId, historyId) {
+  const a = await wsAccess(ctx, wsId);
+  if (!a.ws || !(a.owner || a.role === 'gm') || !a.write) throw new AccessError(403, 'permission_denied');
+  const h = (await q(`select * from history where id=$1 and ws_id=$2 and op='delete'`, [Number(historyId) || 0, wsId])).rows[0];
+  if (!h) throw new AccessError(404, 'not_found');
+  if (h.restored_at) throw new AccessError(409, 'already_restored');
+  const parent = `workspaces/${wsId}/${h.col}`;
+  const path = `${parent}/${h.doc_id}`;
+  if (await storedDoc(path)) throw new AccessError(409, 'exists');
+  const p = parsePath(path, 'doc');
+  const pc = parsePath(parent, 'col');
+  let data = await checkWrite(ctx, pc, 'add', { ...h.before });
+  data = await hooked(ctx, pc, 'add', data);
+  await q('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [path, parent, h.doc_id, data, now()]);
+  await q('update history set restored_at=$2 where id=$1', [h.id, now()]);
+  await log(ctx, p, 'restore', h.doc_id, null, data);
+  announce(parent);
+  (await costs.afterAdd(pc, data)).forEach(announce);
 }
 
 // Links people the owner added by phone to the account that just logged in with that phone.
