@@ -5,6 +5,10 @@
   const H = { 'Content-Type': 'application/json', 'X-Smarto': '1' };
 
   async function call(method, url, body) {
+    // The panel turns writes off while the owner previews it as a team member.
+    if (method !== 'GET' && url.startsWith('/api/') && !url.startsWith('/api/auth') && window.smarto?.readOnly?.()) {
+      const e = new Error('preview'); e.code = 'preview'; e.status = 0; throw e;
+    }
     const res = await fetch(url, { method, headers: H, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {

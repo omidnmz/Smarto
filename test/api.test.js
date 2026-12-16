@@ -501,3 +501,28 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   assert.equal((await staff.add('workspaces', { name: 'پنل خودم', type: 'retail' })).status, 200);
   assert.ok(s.id);
 });
+
+test('records carry the name of whoever is signed in', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const cashier = new Client();
+  const me = await owner.login('09126550001');
+  const w = await owner.add('workspaces', { name: 'کافه نویسنده', type: 'cafe' });
+  const ws = `workspaces/${w.body.id}`;
+  const op = await owner.add(`${ws}/people`, { name: 'مالک', role: 'owner', uid: me.id });
+  const cp = await owner.add(`${ws}/people`, { name: 'صندوقدار', role: 'cashier', phone: '09126550002' });
+  await cashier.login('09126550002');
+  // The owner cannot record an order in the cashier's name, nor the cashier in the owner's.
+  const a = await owner.add(`${ws}/forders`, { status: 'جدید', items: [], by: cp.body.id });
+  const b = await cashier.add(`${ws}/forders`, { status: 'جدید', items: [], by: op.body.id });
+  const t = await cashier.add(`${ws}/tasks`, { title: 'x', from: op.body.id, to: op.body.id });
+  const byId = async (col) => Object.fromEntries((await owner.get(`${ws}/${col}`)).body.docs.map((d) => [d.id, d.data]));
+  const orders = await byId('forders');
+  assert.equal(orders[a.body.id].by, op.body.id);
+  assert.equal(orders[b.body.id].by, cp.body.id);
+  assert.equal((await byId('tasks'))[t.body.id].from, cp.body.id);
+  // And cannot rewrite it later.
+  await cashier.patch(`${ws}/forders/${a.body.id}`, { by: cp.body.id, status: 'آماده' });
+  const after = (await byId('forders'))[a.body.id];
+  assert.equal(after.by, op.body.id);
+  assert.equal(after.status, 'آماده');
+});
