@@ -2228,7 +2228,7 @@ const FEATURES=[
   ['income','گزارش لحظه‌ای','فروش امروز، این ماه و امسال با نمودار؛ بدون اکسل و بدون حساب‌وکتاب آخر شب.'],
   ['tasks','کار و یادآوری تیم','کار بفرست، موعد بگذار، کارهای تکراری خودشان تکرار می‌شوند و عقب‌افتاده‌ها قرمز می‌شوند.'],
   ['nasieh','نسیه، چک و قسط','طلب هر مشتری، چک‌های سررسید هفته و قسط بیماران؛ همه با هشدار به‌موقع.'],
-  ['stock','انبار و موجودی','کالای رو به اتمام خودش را نشان می‌دهد و با هر فروش موجودی کم می‌شود.'],
+  ['stock','انبار و موجودی','کالای رو به اتمام خودش را نشان می‌دهد و در بیشتر صنف‌ها با هر فروش موجودی کم می‌شود.'],
   ['money','هزینه و حقوق','هزینه‌های روزانه، حقوق و درصد هر همکار و سود واقعی آخر ماه.'],
 ];
 function heroMock(){
@@ -2274,7 +2274,7 @@ function scrLanding(){
     <div class="feats plans">${PLAN_CARDS.map(c=>`<div class="feat${c.hot?' hot':''}"><div class="row" style="justify-content:flex-start;gap:8px"><h3 style="margin:0">${c.name}</h3>${c.badge?`<span class="pill ${c.hot?'p-info':'p-mute'}">${c.badge}</span>`:''}</div><p>${c.desc}</p>
       <ul class="plan-list">${c.items.map(i=>`<li>${i}</li>`).join('')}</ul>${c.cta}</div>`).join('')}</div></section>
   <section class="lsec"><div class="sec-head"><span class="eyebrow">شروع</span><h2>سه قدم تا پنل خودت</h2></div>
-    <ol class="steps"><li><b>با موبایل وارد شو</b><span>یک کد پیامکی؛ بدون رمز.</span></li><li><b>نوع کسب‌وکارت را بزن</b><span>نقش‌ها، بخش‌ها و داده نمونه آماده می‌شود.</span></li><li><b>تیمت را اضافه کن</b><span>هر کس با شماره خودش وارد می‌شود و کارش را می‌بیند.</span></li></ol></section>
+    <ol class="steps"><li><b>ثبت‌نام کن</b><span>با شماره موبایل، رمز و کد دعوت.</span></li><li><b>نوع کسب‌وکارت را بزن</b><span>نقش‌ها، بخش‌ها و چند مورد پیش‌فرض آماده می‌شود.</span></li><li><b>تیمت را اضافه کن</b><span>هر نفر با کد دعوتی که برایش می‌فرستی وارد می‌شود و کار خودش را می‌بیند.</span></li></ol></section>
   <section class="cta-band"><h2>آماده‌ای؟</h2><p>پنل کسب‌وکارت دو دقیقه بیشتر وقت نمی‌گیرد.</p><button class="btn big light" data-create="1">یک ماه رایگان امتحان کن</button>
     <button class="lnk light" data-need="1">کسب‌وکارم در فهرست نیست</button></section>
   ${myRequests()}
