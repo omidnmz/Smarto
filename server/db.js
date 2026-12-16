@@ -46,6 +46,33 @@ alter table users add column if not exists last_login bigint;
 alter table users add column if not exists password_hash text;
 alter table users add column if not exists failed_logins int not null default 0;
 alter table users add column if not exists locked_until bigint not null default 0;
+-- When the free month of the account's first own panel ends; a panel made again after deleting
+-- every own panel continues that free month instead of starting a new one.
+alter table users add column if not exists trial_until bigint;
+-- Whether the account proved it owns its phone (by a login code). Accounts made before this
+-- column existed count as proven only if they never had a password, since those came from a code.
+alter table users add column if not exists phone_verified boolean;
+update users set phone_verified = (password_hash is null) where phone_verified is null;
+-- One-time invite codes: 'signup' codes from the platform admin let a new account be made;
+-- 'staff' codes from a business owner link one team member's account to that business.
+create table if not exists invites (
+  id text primary key,
+  code_hash text unique not null,
+  kind text not null,
+  ws_id text,
+  person_id text,
+  note text not null default '',
+  created_by text not null,
+  created_at bigint not null,
+  expires_at bigint not null,
+  used_by text,
+  used_at bigint
+);
+-- 'shared' codes are given to many people: they count uses, up to an optional cap.
+alter table invites add column if not exists max_uses int;
+alter table invites add column if not exists uses int not null default 0;
+-- The invite code an account signed up with, so the admin sees who came in on which code.
+alter table users add column if not exists invite_id text;
 create index if not exists docs_parent_idx on docs(parent);
 create index if not exists docs_people_uid_idx on docs((data->>'uid')) where parent like 'workspaces/%/people';
 create index if not exists docs_people_phone_idx on docs((data->>'phone')) where parent like 'workspaces/%/people';

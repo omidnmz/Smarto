@@ -16,7 +16,7 @@ before(async () => {
   if (!DB) return;
   const c = new pg.Client({ connectionString: DB });
   await c.connect();
-  await c.query('drop table if exists sessions, otps, users, docs cascade');
+  await c.query('drop table if exists sessions, otps, invites, users, docs cascade');
   await c.end();
   srv = spawn(process.execPath, ['server/index.js'], {
     env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000' },
@@ -305,6 +305,7 @@ test('customer club SMS', { skip: !DB && 'TEST_DATABASE_URL not set' }, async ()
   assert.deepEqual((await owner.call('GET', `/api/sms/status?ws=${w.body.id}`)).body, { quota: 2, used: 1, live: false });
 });
 
+const join2 = (code, phone) => new Client().call('POST', '/api/auth/signup', { phone, password: '123456', code });
 test('phone and password accounts', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const a = new Client();
   const b = new Client();
@@ -312,11 +313,44 @@ test('phone and password accounts', { skip: !DB && 'TEST_DATABASE_URL not set' }
   const ph = '09123334444';
   assert.equal((await a.call('POST', '/api/auth/login', { phone: ph, password: '123456' })).body.error, 'no_account');
   assert.equal((await a.call('POST', '/api/auth/signup', { phone: ph, password: '123' })).body.error, 'weak_password');
-  // Persian digits are the same password as Latin digits.
-  const s = await a.call('POST', '/api/auth/signup', { phone: '۰۹۱۲۳۳۳۴۴۴۴', password: '۱۲۳۴۵۶' });
+  // A new account needs an invite code.
+  assert.equal((await a.call('POST', '/api/auth/signup', { phone: ph, password: '123456' })).body.error, 'invite_required');
+  assert.equal((await a.call('POST', '/api/auth/signup', { phone: ph, password: '123456', code: '1234567890' })).body.error, 'bad_invite');
+  const inv = await admin.call('POST', '/api/admin/invites', { note: 'کافه تست' });
+  assert.match(inv.body.code, /^\d{10}$/);
+  // Persian digits are the same password as Latin digits, and the code may be typed in Persian with a dash.
+  const fa = (x) => x.replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
+  const s = await a.call('POST', '/api/auth/signup', { phone: '۰۹۱۲۳۳۳۴۴۴۴', password: '۱۲۳۴۵۶', code: fa(inv.body.code.slice(0, 5)) + '-' + fa(inv.body.code.slice(5)) });
   assert.equal(s.status, 200);
   assert.equal((await a.call('GET', '/api/me')).body.hasPassword, true);
-  assert.equal((await b.call('POST', '/api/auth/signup', { phone: ph, password: 'another1' })).body.error, 'exists');
+  assert.equal((await b.call('POST', '/api/auth/signup', { phone: ph, password: 'another1', code: inv.body.code })).body.error, 'exists');
+  // A code works once.
+  assert.equal((await b.call('POST', '/api/auth/signup', { phone: '09123334445', password: 'another1', code: inv.body.code })).body.error, 'bad_invite');
+  const list = (await admin.call('GET', '/api/admin/invites')).body.invites;
+  const used = list.find((x) => x.id === inv.body.id);
+  assert.deepEqual(used.phones, [ph]);
+  assert.equal(used.shared, false);
+  assert.equal(used.note, 'کافه تست');
+  assert.equal((await a.call('POST', '/api/admin/invites', {})).status, 403);
+
+  // A shared code lets several people sign up, up to its cap, until it is revoked.
+  const sh = (await admin.call('POST', '/api/admin/invites', { shared: true, maxUses: 2, days: 30, note: 'پایلوت' })).body;
+  assert.equal(sh.shared, true);
+  const join = (phone) => new Client().call('POST', '/api/auth/signup', { phone, password: '123456', code: sh.code });
+  assert.equal((await join('09123334451')).status, 200);
+  assert.equal((await join('09123334452')).status, 200);
+  assert.equal((await join('09123334453')).body.error, 'bad_invite');
+  const row = (await admin.call('GET', '/api/admin/invites')).body.invites.find((x) => x.id === sh.id);
+  assert.equal(row.uses, 2);
+  assert.deepEqual(row.phones, ['09123334451', '09123334452']);
+  const open = (await admin.call('POST', '/api/admin/invites', { shared: true })).body;
+  assert.equal(open.maxUses, null);
+  assert.equal((await join2(open.code, '09123334454')).status, 200);
+  assert.equal((await admin.call('DELETE', `/api/admin/invites?id=${open.id}`)).status, 200);
+  assert.equal((await join2(open.code, '09123334455')).body.error, 'bad_invite');
+  // A shared signup code cannot be used to join a team.
+  assert.equal((await a.call('POST', '/api/invite/accept', { code: sh.code })).body.error, 'bad_invite');
+  assert.equal((await a.call('GET', '/api/admin/invites')).status, 403);
   assert.equal((await b.call('POST', '/api/auth/login', { phone: ph, password: 'nope12' })).body.error, 'wrong_password');
   assert.equal((await b.call('POST', '/api/auth/login', { phone: ph, password: '123456' })).status, 200);
   assert.equal((await b.call('GET', '/api/me')).body.id, s.body.id);
@@ -369,6 +403,40 @@ test('monthly subscription: one free month, then read-only until renewed', { ski
   // Renewing by the admin opens it again.
   await admin.patch(ws, { paidUntil: '2099-01-01' });
   assert.equal((await owner.add(`${ws}/products`, { name: 'ب' })).status, 200);
+});
+
+test('the free month cannot be stretched by the owner', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const admin = await adminClient();
+  await owner.login('09128888891');
+  const today = new Date().toISOString().slice(0, 10);
+  const row = async (id) => (await admin.call('GET', '/api/admin/overview')).body.workspaces.find((x) => x.id === id);
+  // A made-up creation date is ignored on create and on update.
+  const w = await owner.add('workspaces', { name: 'کافه آینده', type: 'cafe', createdAt: Date.parse('2099-01-01') });
+  const first = await row(w.body.id);
+  assert.ok(Math.abs(first.createdAt - Date.now()) < 60000);
+  const until = first.paidUntil;
+  await owner.patch(`workspaces/${w.body.id}`, { createdAt: Date.parse('2099-01-01'), type: 'gold' });
+  const after = await row(w.body.id);
+  assert.equal(after.paidUntil, until);
+  assert.equal(after.type, 'cafe');
+
+  // Deleting the panel and making a new one keeps the first free month's end.
+  assert.equal((await owner.call('DELETE', `/api/doc?path=workspaces/${w.body.id}`)).status, 200);
+  const again = await owner.add('workspaces', { name: 'کافه دوباره', type: 'cafe' });
+  assert.equal((await row(again.body.id)).paidUntil, until);
+  assert.equal((await row(again.body.id)).trial, false);
+
+  // When that free month is already over, a panel made again starts read-only.
+  const db = new pg.Client({ connectionString: DB });
+  await db.connect();
+  await db.query(`update users set trial_until=$2 where phone=$1`, ['09128888891', Date.parse('2020-01-31')]);
+  await db.end();
+  await owner.call('DELETE', `/api/doc?path=workspaces/${again.body.id}`);
+  const late = await owner.add('workspaces', { name: 'کافه سوم', type: 'cafe' });
+  assert.equal((await row(late.body.id)).paidUntil, '2020-01-31');
+  assert.equal((await owner.add(`workspaces/${late.body.id}/tasks`, { title: 'x' })).body.error, 'subscription_expired');
+  assert.ok(until > today);
 });
 
 test('public business page', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
@@ -500,6 +568,105 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   await owner.add(`${ws}/people`, { name: 'کارمند', role: 'cashier', phone: '09121212122' });
   assert.equal((await staff.add('workspaces', { name: 'پنل خودم', type: 'retail' })).status, 200);
   assert.ok(s.id);
+});
+
+test('nobody gets into an account or a business by typing a phone number', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const admin = await adminClient();
+  const owner = new Client();
+  const otpUser = new Client();
+  const attacker = new Client();
+  const staff = new Client();
+  await owner.login('09127770001');
+  const w = await owner.add('workspaces', { name: 'کافه دعوت', type: 'cafe' });
+  const wsId = w.body.id;
+  const ws = `workspaces/${wsId}`;
+
+  // An account made by login code has no password; signup must not claim it.
+  const victim = await otpUser.login('09127770002');
+  const code1 = (await admin.call('POST', '/api/admin/invites', {})).body.code;
+  assert.equal((await attacker.call('POST', '/api/auth/signup', { phone: '09127770002', password: 'taken1', code: code1 })).body.error, 'exists');
+  assert.equal((await attacker.call('POST', '/api/auth/login', { phone: '09127770002', password: 'taken1' })).body.error, 'no_account');
+  assert.equal((await otpUser.call('GET', '/api/me')).body.id, victim.id);
+
+  // Someone signs up first with a phone the owner later adds to the team: they are not linked.
+  await attacker.call('POST', '/api/auth/signup', { phone: '09127770003', password: 'sneaky1', code: code1 });
+  const p = await owner.add(`${ws}/people`, { name: 'صندوقدار', role: 'cashier', phone: '09127770003' });
+  assert.equal((await attacker.get(`${ws}/orders`)).status, 403);
+  assert.ok(!(await attacker.get('workspaces')).body.docs.some((x) => x.id === wsId));
+  // Logging in again does not link them either.
+  await attacker.call('POST', '/api/auth/login', { phone: '09127770003', password: 'sneaky1' });
+  assert.equal((await attacker.get(`${ws}/orders`)).status, 403);
+  // Nor can the account link itself by writing to the team.
+  assert.equal((await attacker.patch(`${ws}/people/${p.body.id}`, { uid: 'x' })).status, 403);
+
+  // The owner makes a code for that person; only the owner or GM may.
+  assert.equal((await attacker.call('POST', '/api/invite/staff', { ws: wsId, person: p.body.id })).status, 403);
+  const sc = await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p.body.id });
+  assert.equal(sc.status, 200);
+  assert.match(sc.body.code, /^\d{10}$/);
+  // A code for one person does not work for an account with another phone.
+  assert.equal((await otpUser.call('POST', '/api/invite/accept', { code: sc.body.code })).body.error, 'invite_phone');
+  // The right account joins with it, once.
+  const ok = await attacker.call('POST', '/api/invite/accept', { code: sc.body.code });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.ws, wsId);
+  assert.equal((await attacker.get(`${ws}/orders`)).status, 200);
+  assert.equal((await attacker.call('POST', '/api/invite/accept', { code: sc.body.code })).body.error, 'bad_invite');
+  assert.equal((await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p.body.id })).body.error, 'already_joined');
+
+  // A new team member can sign up straight away with the owner's code; a newer code replaces an older one.
+  const p2 = await owner.add(`${ws}/people`, { name: 'گارسون', role: 'waiter', phone: '09127770004' });
+  const old = (await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p2.body.id })).body.code;
+  const fresh = (await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p2.body.id })).body.code;
+  assert.equal((await staff.call('POST', '/api/auth/signup', { phone: '09127770004', password: 'waiter1', code: old })).body.error, 'bad_invite');
+  assert.equal((await staff.call('POST', '/api/auth/signup', { phone: '09127770005', password: 'waiter1', code: fresh })).body.error, 'invite_phone');
+  // A refused code creates no account.
+  assert.equal((await staff.call('POST', '/api/auth/login', { phone: '09127770005', password: 'waiter1' })).body.error, 'no_account');
+  assert.equal((await staff.call('POST', '/api/auth/signup', { phone: '09127770004', password: 'waiter1', code: fresh })).status, 200);
+  assert.equal((await staff.get(`${ws}/orders`)).status, 200);
+
+  // A person without a phone gets no code.
+  const p3 = await owner.add(`${ws}/people`, { name: 'بی‌شماره', role: 'waiter' });
+  assert.equal((await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p3.body.id })).body.error, 'no_phone');
+
+  // Proving the phone with a login code still links the account as before.
+  const p4 = await owner.add(`${ws}/people`, { name: 'آشپز', role: 'kitchen', phone: '09127770006' });
+  const cook = new Client();
+  await cook.login('09127770006');
+  assert.equal((await cook.get(`${ws}/orders`)).status, 200);
+  assert.ok(p4.body.id);
+});
+
+test('staff pay is visible only to the owner, the GM and the person themselves', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const gm = new Client();
+  const stylist = new Client();
+  const reception = new Client();
+  await owner.login('09128880001');
+  const w = await owner.add('workspaces', { name: 'سالن حقوق', type: 'salon' });
+  const ws = `workspaces/${w.body.id}`;
+  await owner.add(`${ws}/people`, { name: 'مدیر کل', role: 'gm', phone: '09128880002', payType: 'حقوق ماهانه', pay: 30000000 });
+  await owner.add(`${ws}/people`, { name: 'آرایشگر', role: 'staff', phone: '09128880003', payType: 'درصدی', pay: 40, commission: 40 });
+  await owner.add(`${ws}/people`, { name: 'پذیرش', role: 'reception', phone: '09128880004', payType: 'حقوق ماهانه', pay: 15000000 });
+  await gm.login('09128880002');
+  await stylist.login('09128880003');
+  await reception.login('09128880004');
+  const byName = async (c) => Object.fromEntries((await c.get(`${ws}/people`)).body.docs.map((d) => [d.data.name, d.data]));
+
+  for (const c of [owner, gm]) {
+    const all = await byName(c);
+    assert.equal(all['پذیرش'].pay, 15000000);
+    assert.equal(all['آرایشگر'].commission, 40);
+  }
+  const s = await byName(stylist);
+  assert.equal(s['آرایشگر'].commission, 40);
+  assert.equal(s['پذیرش'].pay, undefined);
+  assert.equal(s['مدیر کل'].payType, undefined);
+  assert.equal(s['پذیرش'].name, 'پذیرش');
+  const r = await byName(reception);
+  assert.equal(r['پذیرش'].pay, 15000000);
+  assert.equal(r['آرایشگر'].commission, undefined);
+  assert.equal(r['آرایشگر'].pay, undefined);
 });
 
 test('the server enforces what each role may do with records', { skip: !DB && 'TEST_DATABASE_URL not set' }, async (t) => {

@@ -41,3 +41,8 @@ export function checkPassword(pw, stored) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 export const tempPassword = () => String(crypto.randomInt(100000, 1000000));
+
+// Invite codes are 10 digits, shown in two groups of five. Typed codes may use Persian digits,
+// spaces or dashes.
+export const inviteCode = () => String(crypto.randomInt(0, 1e10)).padStart(10, '0');
+export const cleanCode = (raw) => toLatin(raw).replace(/\D/g, '');

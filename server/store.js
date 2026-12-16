@@ -18,18 +18,19 @@ const asObject = (d) => {
   // Keys starting with _ are added by the server when reading; never store them.
   return Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith('_')));
 };
-// Normalizes a person's phone and, if someone already signed up with it, links them.
 // Workspace-level side effects (cost control) run around writes to workspace collections.
 async function hooked(ctx, p, op, data) {
   if (!p.col) return data;
   return costs.beforeWrite(p, op, data, await wsAccess(ctx, p.wsId));
 }
 
+// Normalizes a person's phone and, if an account has proven that phone with a login code, links it.
+// An account that only typed the phone at signup is linked by the owner's invite code instead.
 async function cleanPerson(p, data) {
   if (p.col === 'people' && data && typeof data.phone === 'string') {
     data.phone = normalizePhone(data.phone) || data.phone.trim();
     if (!data.uid && /^09\d{9}$/.test(data.phone)) {
-      const u = await q('select id from users where phone=$1', [data.phone]);
+      const u = await q('select id from users where phone=$1 and phone_verified', [data.phone]);
       if (u.rows[0]) data.uid = u.rows[0].id;
     }
   }
@@ -62,8 +63,26 @@ export async function list(ctx, path) {
   } else {
     r = await q('select id, data from docs where parent=$1', [path]);
   }
-  if (p.col) return filterRows(await wsAccess(ctx, p.wsId), p, r.rows.map((x) => ({ id: x.id, data: x.data })));
+  if (p.col) {
+    const rows = p.col === 'people' ? await hidePay(ctx, p, r.rows) : r.rows.map((x) => ({ id: x.id, data: x.data }));
+    return filterRows(await wsAccess(ctx, p.wsId), p, rows);
+  }
   return r.rows.map((x) => ({ id: x.id, data: x.data }));
+}
+
+// Pay is as private as the salaries book: only the owner and the GM see everyone's pay type,
+// pay and commission. Everyone else sees only their own (a stylist needs their share).
+const PAY_FIELDS = ['payType', 'pay', 'commission'];
+const PAY_READERS = ['owner', 'gm'];
+async function hidePay(ctx, p, rows) {
+  const a = await wsAccess(ctx, p.wsId);
+  const all = isAdmin(ctx.user) || a.owner || PAY_READERS.includes(a.role);
+  return rows.map((x) => {
+    if (all || (ctx.user && x.data.uid === ctx.user.id)) return { id: x.id, data: x.data };
+    const data = { ...x.data };
+    PAY_FIELDS.forEach((k) => delete data[k]);
+    return { id: x.id, data };
+  });
 }
 
 export async function add(ctx, path, data) {
@@ -117,7 +136,7 @@ export async function remove(ctx, path) {
   if (p.col && r.rows[0]) (await costs.afterRemove(p, r.rows[0].data)).forEach(announce);
 }
 
-// Links people the owner added by phone to the account that just logged in with that phone.
+// Links people the owner added by phone to the account that just proved that phone with a login code.
 export async function linkInvites(user) {
   const r = await q(
     `update docs set data = data || jsonb_build_object('uid', $1::text), updated_at=$3
