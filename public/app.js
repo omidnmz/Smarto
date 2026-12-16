@@ -458,6 +458,17 @@ function apptRow(a,mode){
   </li>`;
 }
 
+const clientByPhone=ph=>{const n=normPh(ph);return n?state.clients.find(c=>normPh(c.phone)===n):null};
+// Fills the other half of the new-appointment form when a known client's phone or name is typed.
+function apptLookup(id){
+  const ph=document.getElementById('ap-phone'), nm=document.getElementById('ap-client'), hint=document.getElementById('ap-hint');if(!ph||!nm||!hint)return;
+  const c=id==='ap-phone'?clientByPhone(ph.value):state.clients.find(x=>x.name===nm.value.trim());
+  if(c&&id==='ap-phone'){nm.value=c.name}
+  if(c&&id==='ap-client'&&!ph.value&&c.phone){ph.value=c.phone}
+  const n=c?state.appointments.filter(a=>a.clientId===c.id&&a.status==='انجام‌شده').length:0;
+  const last=c?state.appointments.filter(a=>a.clientId===c.id&&a.date<=TODAY).map(a=>a.date).sort().pop():'';
+  hint.textContent=c?`${L('client')} قبلی: ${c.name}${n?' · '+fmtN(n)+' مراجعه':''}${last?' · آخرین بار '+jd(last):''}`:'';
+}
 function scrAppts(){
   const d=ui.day||TODAY, st=staffList();
   let rows=state.appointments.filter(a=>a.date===d);
@@ -470,12 +481,14 @@ function scrAppts(){
   return `
   <details class="add"><summary>نوبت جدید</summary><form class="f" data-form="appt">
     <label class="full">${L('client')}<input id="ap-client" name="client" required list="clientList" placeholder="نام ${L('client')} (جدید یا از لیست)"></label>
-    <label>تلفن<input id="ap-phone" name="phone" inputmode="tel" placeholder="برای ${L('client')} جدید"></label>
+    <label>تلفن<input id="ap-phone" name="phone" inputmode="tel" placeholder="۰۹…"></label>
+    <p class="small muted full" id="ap-hint" style="margin:0"></p>
     <label>خدمت<select id="ap-service" name="service" required><option value="">انتخاب</option>${svcs.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
     <label>${L('staff')}<select id="ap-staff" name="staff">${st.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
     <label>مبلغ (تومان)<input id="ap-price" name="price" type="number" min="0" step="10000"></label>
     <label>تاریخ<input type="date" id="ap-date" name="date" value="${d}" required></label>
     <label>ساعت<input type="time" id="ap-time" name="time" value="10:00" required></label>
+    ${ui.apptClash?`<p class="small full" style="margin:0;color:var(--bad)">این ${L('staff')} ساعت ${esc(ui.apptClash.time||'')}${ui.apptClash.client?' با '+esc(ui.apptClash.client):''} نوبت دارد. ساعت یا ${L('staff')} را عوض کن، یا اگر عمداً هم‌زمان است تیک بزن.</p><label class="full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="force" id="ap-force"> با وجود تداخل ثبت شود</label>`:''}
     <button class="btn full">ثبت نوبت</button></form>
     <datalist id="clientList">${state.clients.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></details>
   ${dayNav()}
@@ -2389,10 +2402,11 @@ function scrSettings(){
     <p class="small muted" style="margin:0">هر عضو با همان شماره موبایلی که اینجا ثبت می‌کنی وارد اسمارتو می‌شود و فقط بخش‌های نقش خودش را می‌بیند.</p>
   </section>
   ${t.noItemSettings?'':`<section class="card"><div class="row"><h3>${ws.itemsLabel||t.itemsLabel}</h3><span class="small muted">${fmtN(items.length)} مورد</span></div>
-    ${items.length?`<ul class="list">${items.map(x=>`<li><span class="grow t">${esc(x.name)}</span><input class="inline" type="number" min="0" step="10000" value="${+x.price||0}" data-set="${icol}/${x.id}" data-field="price" aria-label="قیمت">${delBtn(icol,x.id)}</li>`).join('')}</ul>`:empty('هنوز موردی ثبت نشده است.')}
+    ${items.length?`<ul class="list">${items.map(x=>`<li><span class="grow t">${esc(x.name)}</span><input class="inline" type="number" min="0" step="10000" value="${+x.price||0}" data-set="${icol}/${x.id}" data-field="price" aria-label="قیمت">${APPT_ROLES[ws.type]&&icol==='services'?`<input class="inline" style="width:64px" type="number" min="5" max="720" step="5" value="${+x.dur||30}" data-set="${icol}/${x.id}" data-field="dur" aria-label="مدت به دقیقه" title="مدت (دقیقه)">`:''}${delBtn(icol,x.id)}</li>`).join('')}</ul>`:empty('هنوز موردی ثبت نشده است.')}
     <details class="add"><summary>افزودن</summary><form class="f" data-form="item">
       <label>نام<input id="it-name" name="name" required></label>
       <label>قیمت (تومان)<input id="it-price" name="price" type="number" min="0" step="10000"></label>
+      ${APPT_ROLES[ws.type]&&icol==='services'?'<label>مدت (دقیقه)<input id="it-dur" name="dur" type="number" min="5" max="720" step="5" value="30"></label>':''}
       ${['shop','retail','repair'].includes(ws.type)?'<label>موجودی<input id="it-stock" name="stock" type="number" min="0" value="10"></label><label>حداقل موجودی<input id="it-min" name="min" type="number" min="0" value="3"></label>':''}
       <button class="btn full">افزودن</button></form></details>
   </section>`}`;
@@ -2640,7 +2654,7 @@ V.addEventListener('change',async e=>{
       el.checked?(t.repeat&&t.repeat!=='none'?'انجام شد، نوبت بعدی ساخته شد':'انجام شد'):'دوباره باز شد');}
 });
 V.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.reqbox){if(d.open)ui.openReq=d.dataset.reqbox;else if(ui.openReq===d.dataset.reqbox)ui.openReq=null}if(d.dataset&&d.dataset.memberbox){if(d.open)ui.openMember=d.dataset.memberbox;else if(ui.openMember===d.dataset.memberbox)ui.openMember=null}if(d.dataset&&d.dataset.debtbox){if(d.open)ui.openDebt=d.dataset.debtbox;else if(ui.openDebt===d.dataset.debtbox)ui.openDebt=null}if(d.dataset&&d.dataset.recipebox){if(d.open)ui.openRecipe=d.dataset.recipebox;else if(ui.openRecipe===d.dataset.recipebox)ui.openRecipe=null}},true);
-V.addEventListener('input',e=>{if(e.target.id==='sms-text'){ui.smsText=e.target.value;ui.smsSegFor=ui.smsSeg&&clubSegments([])[ui.smsSeg]?ui.smsSeg:'bday';return}if(e.target.id==='admq'){ui.admQ=e.target.value;render();const i=document.getElementById('admq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}else if(e.target.id==='q'){ui.q=e.target.value;render()}else if(e.target.id&&e.target.id.startsWith('gs-')){const b=document.getElementById('gs-sum');if(b)b.innerHTML=goldSumHtml(readGoldForm())}});
+V.addEventListener('input',e=>{if(e.target.id==='sms-text'){ui.smsText=e.target.value;ui.smsSegFor=ui.smsSeg&&clubSegments([])[ui.smsSeg]?ui.smsSeg:'bday';return}if(e.target.id==='admq'){ui.admQ=e.target.value;render();const i=document.getElementById('admq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}else if(e.target.id==='q'){ui.q=e.target.value;render()}else if(e.target.id==='ap-phone'||e.target.id==='ap-client'){apptLookup(e.target.id)}else if(e.target.id&&e.target.id.startsWith('gs-')){const b=document.getElementById('gs-sum');if(b)b.innerHTML=goldSumHtml(readGoldForm())}});
 V.addEventListener('submit',async e=>{
   const f=e.target.closest('form.f');if(!f)return;e.preventDefault();
   if(f.dataset.form==='need'){const fd=new FormData(f);const r={};['job','name','owner','city','branches','staff','pain','repeat','privacy','phone'].forEach(k=>r[k]=String(fd.get(k)||'').trim());['income','roles','channels','daily','now','extra'].forEach(k=>r[k]=fd.getAll(k).map(String));
@@ -2688,7 +2702,7 @@ V.addEventListener('submit',async e=>{
     case 'create':{if(!db){toast('اتصال به سرور برقرار نیست');return}
       await write(()=>createBusiness(v),'پنل ساخته شد');return}
     case 'person':col='people';data={name:v.name,role:v.role,kind:v.kind||'employee',title:v.title||'',phone:v.phone||'',payType:v.payType||'',pay:+v.pay||0,commission:v.payType==='درصدی'?(+v.pay||0):0,branch:v.branch||''};msg=(v.kind==='specialist'?'متخصص':'کارمند')+' اضافه شد';break;
-    case 'item':col=(TEMPLATES[ws.type]||{}).items||'services';data={name:v.name,price:+v.price||0};if(['shop','retail','repair'].includes(ws.type)){data.stock=+v.stock||0;data.min=+v.min||0}if(col==='menu'){data.cat='سایر';data.available=true}break;
+    case 'item':col=(TEMPLATES[ws.type]||{}).items||'services';data={name:v.name,price:+v.price||0};if(['shop','retail','repair'].includes(ws.type)){data.stock=+v.stock||0;data.min=+v.min||0}if(APPT_ROLES[ws.type]&&col==='services')data.dur=Math.max(5,+v.dur||30);if(col==='menu'){data.cat='سایر';data.available=true}break;
     case 'inv':col=v.col;data={name:v.name,stock:+v.stock||0,min:+v.min||0,unit:v.unit||'',price:+v.price||0};if(v.cost)data.cost=+v.cost||0;break;
     case 'member':{const ph=normPh(v.phone);if(!ph){toast('شماره موبایل درست نیست');return}if(state.members.some(m=>normPh(m.phone)===ph)){toast('این شماره قبلاً عضو است');return}
       col='members';data={name:v.name,phone:ph,birthday:v.bm&&v.bd?(+v.bm)+'-'+(+v.bd):'',note:v.note||'',redeemed:0,wallet:0,joinedAt:TODAY};msg='به باشگاه اضافه شد';break}
@@ -2785,19 +2799,22 @@ V.addEventListener('submit',async e=>{
     case 'appt':{
       if(!db){toast('اتصال به سرور برقرار نیست');return}
       const sv=state.services.find(x=>x.id===v.service);
-      const ok=await write(async()=>{let c=state.clients.find(x=>x.name===v.client);let cid=c&&c.id;
-        if(!cid){const ref=await C('clients').add({name:v.client,phone:v.phone||'',note:'',fileNo:isMed()?String(1000+state.clients.length+1):'',createdAt:now});cid=ref.id}
-        await C('appointments').add({date:v.date,time:v.time,clientId:cid,clientName:v.client,serviceId:v.service,serviceName:sv?sv.name:'',staff:v.staff,price:+v.price||(sv?+sv.price:0),status:'رزرو',paid:false,note:'',by:me.id,createdAt:now})},'نوبت ثبت شد');
-      if(ok)resetForm(f);return}
+      const ok=await write(async()=>{let c=clientByPhone(v.phone)||state.clients.find(x=>x.name===v.client);let cid=c&&c.id;
+        if(!cid){const ref=await C('clients').add({name:v.client,phone:normPh(v.phone)||v.phone||'',note:'',fileNo:isMed()?String(1000+state.clients.length+1):'',createdAt:now});cid=ref.id}
+        else if(v.phone&&!c.phone)await D('clients/'+cid).update({phone:normPh(v.phone)||v.phone,updatedAt:now});
+        await C('appointments').add({date:v.date,time:v.time,clientId:cid,clientName:c?c.name:v.client,serviceId:v.service,serviceName:sv?sv.name:'',staff:v.staff,price:+v.price||(sv?+sv.price:0),status:'رزرو',paid:false,note:'',by:me.id,createdAt:now,...(v.force==='on'?{force:true}:{})})},'نوبت ثبت شد');
+      if(ok){ui.apptClash=null;resetForm(f);render()}else if(lastErr&&lastErr.code==='slot_taken'){ui.apptClash=lastErr.data||{};render()}return}
     default:return;
   }
   data.createdAt=now;
   const ok=await write(()=>C(col).add(data),msg);
   if(ok)resetForm(f);
 });
+let lastErr=null;
 async function write(fn,msg){
   if(!db){toast('اتصال به سرور برقرار نیست');return false}
-  try{await fn();toast(msg);return true}catch(err){toast(err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.data&&err.data.error==='multi_needs_pro'?'برای پنل دوم، یکی از پنل‌هایت باید Pro یا VIP باشد':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
+  lastErr=null;
+  try{await fn();toast(msg);return true}catch(err){lastErr=err;toast(err&&err.code==='slot_taken'?'این ساعت با نوبت '+(err.data&&err.data.time||'')+(err.data&&err.data.client?' ('+err.data.client+')':'')+' تداخل دارد':err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.data&&err.data.error==='multi_needs_pro'?'برای پنل دوم، یکی از پنل‌هایت باید Pro یا VIP باشد':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
 }
 
 // ---------- boot ----------

@@ -41,7 +41,7 @@ app.addHook('preHandler', async (req, reply) => {
 });
 
 app.setErrorHandler((err, req, reply) => {
-  if (err instanceof AccessError) return reply.code(err.status).send({ error: err.code });
+  if (err instanceof AccessError) return reply.code(err.status).send({ error: err.code, ...(err.info || {}) });
   if (err.statusCode && err.statusCode < 500) return reply.code(err.statusCode).send({ error: err.code || 'bad_request' });
   req.log.error(err);
   return reply.code(500).send({ error: 'server_error' });

@@ -3,6 +3,7 @@ import { q, pool } from './db.js';
 import { newId, normalizePhone } from './ids.js';
 import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, AccessError } from './access.js';
 import * as costs from './costs.js';
+import * as appts from './appts.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
 export const bus = new EventEmitter();
@@ -21,7 +22,7 @@ const asObject = (d) => {
 // Workspace-level side effects (cost control) run around writes to workspace collections.
 async function hooked(ctx, p, op, data) {
   if (!p.col) return data;
-  return costs.beforeWrite(p, op, data, await wsAccess(ctx, p.wsId));
+  return appts.beforeWrite(p, op, await costs.beforeWrite(p, op, data, await wsAccess(ctx, p.wsId)));
 }
 
 async function cleanPerson(p, data) {
