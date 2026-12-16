@@ -71,6 +71,8 @@ app.get('/api/col', async (req) => ({ docs: await store.list(ctxOf(req), String(
 app.post('/api/col', async (req) => ({ id: await store.add(ctxOf(req), String(req.body?.path || ''), req.body?.data) }));
 app.patch('/api/doc', async (req) => { await store.update(ctxOf(req), String(req.body?.path || ''), req.body?.data); return { ok: true }; });
 app.put('/api/doc', async (req) => { await store.update(ctxOf(req), String(req.body?.path || ''), req.body?.data, { replace: true }); return { ok: true }; });
+app.get('/api/history', async (req) => ({ items: await store.history(ctxOf(req), String(req.query.ws || ''), { before: req.query.before, col: req.query.col }) }));
+app.post('/api/history/restore', async (req) => { await store.restore(ctxOf(req), String(req.body?.ws || ''), req.body?.id); return { ok: true }; });
 app.delete('/api/doc', async (req) => { await store.remove(ctxOf(req), String(req.query.path || '')); return { ok: true }; });
 
 // Live updates: the page keeps one stream open and refetches a collection when told it changed.

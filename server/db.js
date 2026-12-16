@@ -73,6 +73,22 @@ alter table invites add column if not exists max_uses int;
 alter table invites add column if not exists uses int not null default 0;
 -- The invite code an account signed up with, so the admin sees who came in on which code.
 alter table users add column if not exists invite_id text;
+-- Every change to a business's records: who, when, and the record before and after.
+-- A deleted record lives on here and can be brought back.
+create table if not exists history (
+  id bigserial primary key,
+  ws_id text not null,
+  col text not null,
+  doc_id text not null,
+  op text not null,
+  by_uid text,
+  by_phone text,
+  at bigint not null,
+  before jsonb,
+  after jsonb,
+  restored_at bigint
+);
+create index if not exists history_ws_idx on history(ws_id, id desc);
 create index if not exists docs_parent_idx on docs(parent);
 create index if not exists docs_people_uid_idx on docs((data->>'uid')) where parent like 'workspaces/%/people';
 create index if not exists docs_people_phone_idx on docs((data->>'phone')) where parent like 'workspaces/%/people';
