@@ -990,7 +990,7 @@ test('the server enforces what each role may do with records', { skip: !DB && 'T
 
   await t.test('a waiter cancels an order but cannot delete it; a manager can', async () => {
     const b = await team('cafe', ['waiter', 'manager']);
-    const o = await b.waiter.add(`${b.ws}/forders`, { date: '2026-12-16', items: [], status: 'جدید' });
+    const o = await b.waiter.add(`${b.ws}/forders`, { date: '2026-12-16', items: [], status: 'ثبت‌شده' });
     assert.equal((await b.waiter.call('DELETE', `/api/doc?path=${b.ws}/forders/${o.body.id}`)).status, 403);
     assert.equal((await b.waiter.patch(`${b.ws}/forders/${o.body.id}`, { status: 'لغو' })).status, 200);
     assert.equal((await b.manager.call('DELETE', `/api/doc?path=${b.ws}/forders/${o.body.id}`)).status, 200);
@@ -1165,4 +1165,69 @@ test('staff pay is visible only to the owner, the GM and the person themselves',
   assert.equal(r['پذیرش'].pay, 15000000);
   assert.equal(r['آرایشگر'].commission, undefined);
   assert.equal(r['آرایشگر'].pay, undefined);
+});
+
+test('cancellations, returns and big discounts need a manager', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const waiter = new Client();
+  const seller = new Client();
+  await owner.login('09125550801');
+  const cafe = `workspaces/${(await owner.add('workspaces', { name: 'کافه تأیید', type: 'cafe' })).body.id}`;
+  const wid = (await owner.add(`${cafe}/people`, { name: 'گارسون', role: 'waiter', phone: '09125550802' })).body.id;
+  await waiter.login('09125550802');
+  const order = async (extra) => (await waiter.add(`${cafe}/forders`, { date: '2026-12-16', items: [{ name: 'لاته', qty: 1, price: 100000 }], status: 'ثبت‌شده', ...extra })).body.id;
+  const get = async (c, col, id) => (await c.get(col)).body.docs.find((x) => x.id === id).data;
+
+  // Not made and not paid: the waiter cancels it alone, as before.
+  const o1 = await order();
+  assert.equal((await waiter.patch(`${cafe}/forders/${o1}`, { status: 'لغو' })).status, 200);
+  // Paid: the waiter can only ask.
+  const o2 = await order({ paid: true, pay: 'نقد' });
+  const direct = await waiter.patch(`${cafe}/forders/${o2}`, { status: 'لغو' });
+  assert.equal(direct.status, 403);
+  assert.equal(direct.body.error, 'needs_approval');
+  assert.equal((await waiter.patch(`${cafe}/forders/${o2}`, { req: { kind: 'cancel', reason: 'مشتری رفت', by: 'someone', at: 1 } })).status, 200);
+  const asked = (await get(owner, `${cafe}/forders`, o2)).req;
+  assert.equal(asked.kind, 'cancel');
+  assert.equal(asked.by, wid);
+  assert.ok(asked.at > 1);
+  assert.equal((await waiter.patch(`${cafe}/forders/${o2}`, { req: { kind: 'refund' } })).status, 400);
+  // The owner approves: the order is cancelled and the request is cleared.
+  assert.equal((await owner.patch(`${cafe}/forders/${o2}`, { status: 'لغو' })).status, 200);
+  const done = await get(owner, `${cafe}/forders`, o2);
+  assert.equal(done.status, 'لغو');
+  assert.equal(done.req, null);
+  // A request can be turned down by the owner, or taken back by whoever asked, but not cleared by others.
+  const o3 = await order({ paid: true, pay: 'کارت' });
+  await waiter.patch(`${cafe}/forders/${o3}`, { req: { kind: 'cancel' } });
+  assert.equal((await waiter.patch(`${cafe}/forders/${o3}`, { req: null })).status, 200);
+  await waiter.patch(`${cafe}/forders/${o3}`, { req: { kind: 'cancel' } });
+  assert.equal((await owner.patch(`${cafe}/forders/${o3}`, { req: null })).status, 200);
+  assert.equal((await get(owner, `${cafe}/forders`, o3)).status, 'ثبت‌شده');
+
+  // A shop: the seller gives up to 10% off alone; more needs a manager. Returns are asked for.
+  const owner2 = new Client();
+  await owner2.login('09125550803');
+  const shop = `workspaces/${(await owner2.add('workspaces', { name: 'فروشگاه تأیید', type: 'retail' })).body.id}`;
+  await owner2.add(`${shop}/people`, { name: 'فروشنده', role: 'seller', phone: '09125550804' });
+  await seller.login('09125550804');
+  const pid = (await owner2.add(`${shop}/products`, { name: 'کیف', price: 1000000, stock: 5 })).body.id;
+  const sell = (c, discount) => c.add(`${shop}/rsales`, { date: '2026-12-16', items: [{ pid, qty: 1 }], method: 'نقد', discount });
+  const s1 = await sell(seller, 100000);
+  assert.equal(s1.status, 200);
+  const r1 = await get(owner2, `${shop}/rsales`, s1.body.id);
+  assert.equal(r1.amount, 900000);
+  assert.equal(r1.gross, 1000000);
+  assert.equal(r1.discount, 100000);
+  assert.equal((await sell(seller, 150000)).body.error, 'discount_limit');
+  assert.equal((await sell(owner2, 150000)).status, 200);
+  assert.equal((await sell(owner2, 2000000)).status, 400);
+  await owner2.patch(shop, { discountMax: 20 });
+  assert.equal((await sell(seller, 150000)).status, 200);
+  // The amount and discount of a recorded sale do not change.
+  await owner2.patch(`${shop}/rsales/${s1.body.id}`, { discount: 0, amount: 1 });
+  assert.equal((await get(owner2, `${shop}/rsales`, s1.body.id)).amount, 900000);
+  assert.equal((await seller.patch(`${shop}/rsales/${s1.body.id}`, { req: { kind: 'return' } })).status, 200);
+  assert.equal((await seller.call('DELETE', `/api/doc?path=${shop}/rsales/${s1.body.id}`)).status, 403);
+  assert.equal((await owner2.call('DELETE', `/api/doc?path=${shop}/rsales/${s1.body.id}`)).status, 200);
 });

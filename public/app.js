@@ -791,7 +791,7 @@ function scrPos(){
     ${open.length?`<ul class="list">${open.map(o=>`<li><div class="grow"><div class="t">${esc(o.kind)}${o.table?' · '+esc(o.table):''} <span class="small muted">${esc(o.time||'')}</span></div><div class="m">${esc(itemsTxt(o))}${o.note?' · '+esc(o.note):''}</div>
       <div class="row" style="justify-content:flex-start;gap:6px;margin-top:4px">${o.status==='آماده'?`<button class="btn" style="padding:4px 10px;font-size:.8rem" data-fstatus="${o.id}|تحویل‌شده">تحویل شد</button>`:''}
       <select class="inline" data-set="forders/${o.id}" data-field="pay" aria-label="روش پرداخت">${opts([['','پرداخت‌نشده'],...PAY_M.map(x=>[x,x]),['نسیه','نسیه']],o.paid||o.pay==='نسیه'?o.pay:'')}</select>${o.customer?`<span class="small muted">${esc(o.customer)}</span>`:''}</div></div>
-      <div style="display:grid;justify-items:end;gap:4px"><span class="num">${fmtN(itemsTotal(o))}</span>${fPill(o)}${o.paid?'<span class="pill p-ok">پرداخت شد</span>':''}${rcptBtn('forders',o.id)}${canDel('forders')?delBtn('forders',o.id,'لغو'):!o.paid&&fValid(o)?`<button class="lnk del ${armed==='fc/'+o.id?'armed':''}" data-fcancel="${o.id}">${armed==='fc/'+o.id?'لغو شود؟':'لغو'}</button>`:''}</div></li>`).join('')}</ul>`:empty('سفارش بازی نیست.')}</section>`;
+      <div style="display:grid;justify-items:end;gap:4px"><span class="num">${fmtN(itemsTotal(o))}</span>${fPill(o)}${o.paid?'<span class="pill p-ok">پرداخت شد</span>':''}${rcptBtn('forders',o.id)}${canDel('forders')?delBtn('forders',o.id,'لغو'):!fValid(o)?'':o.status==='ثبت‌شده'&&!o.paid?`<button class="lnk del ${armed==='fc/'+o.id?'armed':''}" data-fcancel="${o.id}">${armed==='fc/'+o.id?'لغو شود؟':'لغو'}</button>`:reqBtn('forders',o,'cancel')}${canDel('forders')?reqPill(o):''}</div></li>`).join('')}</ul>`:empty('سفارش بازی نیست.')}</section>`;
 }
 function scrKitchen(){
   const q=state.forders.filter(o=>o.date===TODAY&&(o.status==='ثبت‌شده'||o.status==='در حال آماده‌سازی')).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
@@ -1069,6 +1069,7 @@ function scrRHome(){
   <section class="card"><h3>نقد، کارت و نسیه</h3>${sumTbl(byM,'روش','فاکتور')}</section>
   ${Object.keys(byP).length?`<section class="card"><div class="row"><h3>پرفروش‌ها</h3><span class="small muted">${pLabel()}</span></div>${sumTbl(byP,'کالا')}</section>`:''}`;
 }
+const discMax=()=>ws.discountMax===undefined||ws.discountMax===''?10:+ws.discountMax||0;
 function scrRSell(){
   const q=(ui.q||'').trim();
   const ps=state.products.filter(p=>!q||p.name.includes(q)).slice(0,24);
@@ -1081,12 +1082,14 @@ function scrRSell(){
   <section class="card"><h3>فاکتور</h3>${cb.html}
     <form class="f" data-form="rsale">
       ${cb.rows.length?'':'<label class="full">مبلغ (تومان)<input id="rs-amt" name="amount" type="number" min="0" step="1000" required></label>'}
+      <label>تخفیف (تومان)<input id="rs-d" name="discount" type="number" min="0" step="1000" placeholder="${isMgr()?'':'تا '+fmtN(discMax())+'٪'}"></label>
       <label>روش پرداخت<select id="rs-m" name="method">${opts(RPAY,'کارت')}</select></label>
       <label>مشتری (برای نسیه)<input id="rs-c" name="customer" list="ledgerNames"><datalist id="ledgerNames">${ledgerBalances().map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></label>
       <button class="btn full">ثبت فروش</button>
-      ${cb.rows.length?'<button type="button" class="lnk full" data-cartclear="1">خالی کردن</button>':''}</form></section>
+      ${cb.rows.length?'<button type="button" class="lnk full" data-cartclear="1">خالی کردن</button>':''}</form>
+    ${isMgr()&&me.role!=='manager'?`<label class="small muted" style="display:flex;gap:6px;align-items:center">سقف تخفیف فروشنده بدون تأیید مدیر (٪)<input class="inline" style="width:64px" type="number" min="0" max="100" value="${discMax()}" data-wsnum="discountMax"></label>`:''}</section>
   <section class="card"><div class="row"><h3>فروش امروز</h3><span class="num t">${fmtN(today.reduce((a,s)=>a+(+s.amount||0),0))}</span></div>
-    ${today.length?`<p class="small muted" style="margin:0">${Object.entries(byM).map(([k,v])=>esc(k)+': '+fmtN(v.a)).join(' · ')}</p><ul class="list">${today.slice(0,30).map(s=>`<li><div class="grow"><div class="t num">${fmtN(s.amount)}</div><div class="m">${esc(s.time||'')} · ${esc(s.method)}${s.customer?' · '+esc(s.customer):''}${s.items&&s.items.length?' · '+esc(itemsTxt(s)):''}</div></div>${rcptBtn('rsales',s.id)}${delBtn('rsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فروشی ثبت نشده است.')}</section>`;
+    ${today.length?`<p class="small muted" style="margin:0">${Object.entries(byM).map(([k,v])=>esc(k)+': '+fmtN(v.a)).join(' · ')}</p><ul class="list">${today.slice(0,30).map(s=>`<li><div class="grow"><div class="t num">${fmtN(s.amount)}</div><div class="m">${esc(s.time||'')} · ${esc(s.method)}${s.customer?' · '+esc(s.customer):''}${s.items&&s.items.length?' · '+esc(itemsTxt(s)):''}</div></div>${s.discount?`<span class="small muted">تخفیف ${fmtN(s.discount)}</span>`:''}${rcptBtn('rsales',s.id)}${canDel('rsales')?reqPill(s)+delBtn('rsales',s.id):reqBtn('rsales',s,'return')}</li>`).join('')}</ul>`:empty('امروز هنوز فروشی ثبت نشده است.')}</section>`;
 }
 function scrNasieh(){
   const q=(ui.q||'').trim();
@@ -1186,7 +1189,7 @@ function scrGSell(){
     <label class="full">توضیح<input id="gb-note" name="note" placeholder="مثلاً النگو شکسته"></label>
     <button class="btn full">ثبت خرید</button></form></details>
   <section class="card"><div class="row"><h3>امروز</h3><span class="num t">${fmtN(today.filter(s=>s.kind!=='خرید').reduce((a,s)=>a+(+s.amount||0),0))}</span></div>
-    ${today.length?`<ul class="list">${today.map(s=>`<li><div class="grow"><div class="t">${s.kind==='خرید'?'<span class="pill p-warn">خرید</span> ':''}${esc(s.name||'طلای کهنه')} · ${fmtG(s.weight)} گرم ${esc(karatLbl(s.karat))}</div><div class="m">${esc(s.time||'')}${s.method?' · '+esc(s.method):''}${s.customer?' · '+esc(s.customer):''}</div></div><span class="num">${fmtN(s.amount)}</span>${rcptBtn('gsales',s.id,s.kind==='خرید'?'رسید':'فاکتور')}${delBtn('gsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فاکتوری ثبت نشده است.')}</section>`;
+    ${today.length?`<ul class="list">${today.map(s=>`<li><div class="grow"><div class="t">${s.kind==='خرید'?'<span class="pill p-warn">خرید</span> ':''}${esc(s.name||'طلای کهنه')} · ${fmtG(s.weight)} گرم ${esc(karatLbl(s.karat))}</div><div class="m">${esc(s.time||'')}${s.method?' · '+esc(s.method):''}${s.customer?' · '+esc(s.customer):''}</div></div><span class="num">${fmtN(s.amount)}</span>${rcptBtn('gsales',s.id,s.kind==='خرید'?'رسید':'فاکتور')}${canDel('gsales')?reqPill(s)+delBtn('gsales',s.id):reqBtn('gsales',s,'return')}</li>`).join('')}</ul>`:empty('امروز هنوز فاکتوری ثبت نشده است.')}</section>`;
 }
 function goldSumHtml(v){
   v=v||{weight:0,karat:750,rate:goldRate(),wage:15,profit:7,tax:10};
@@ -2596,7 +2599,25 @@ function firstStepsCard(){
 }
 function closeWs(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];ws=null;me=null;ls.set('ws','');uiView='landing';resetState();render();window.scrollTo({top:0})}
 
-const SCREENS={history:scrHistory,bdash:scrBDash,units:scrUnits,dues:scrDues,tickets:scrTickets,settings:scrSettings,club:scrClub,debts:scrDebts,cost:scrCost,cprofit:scrCProfit,gprofit:scrGProfit,fsales:scrFSales,pos:scrPos,kitchen:scrKitchen,menu:scrMenu,rdash:scrRDash,jobs:scrJobs,myjobs:scrMyJobs,parts:scrParts,rhome:scrRHome,rsell:scrRSell,ghome:scrGHome,plans:scrPlans,cdash:scrCDash,ccars:scrCCars,leads:scrLeads,cvisits:scrCVisits,cdeals:scrCDeals,pshare:scrPShare,gsell:scrGSell,gstock:scrGStock,edash:scrEDash,listings:scrListings,buyers:scrBuyers,visits:scrVisits,edeals:scrEDeals,nasieh:scrNasieh,checks:scrChecks,ssales:scrSSales,sorders:scrSOrders,ship:scrShip,stock:scrStock,customers:scrCustomers,income:scrIncome,appts:scrAppts,myappts:scrMyAppts,clients:scrClients,earn:scrEarn,home:scrHome,tasks:scrTasks,money:scrMoney,ideas:scrIdeas,branches:scrBranches,content:scrContent,report:scrReport,order:scrOrder,payments:scrPayments};
+// ---------- manager approval ----------
+// Staff ask for a cancellation or a return by putting a request on the record; the owner, GM or
+// manager approves or turns it down here. The server enforces the same rules (server/approvals.js).
+const isMgr=()=>!me||me.role==='owner'||['gm','manager'].includes(me.role);
+const REQ_COLS=['forders','sorders','rsales','gsales'];
+const REQ_FA={cancel:'لغو',return:'مرجوعی'};
+const reqPill=x=>x&&x.req?`<span class="pill p-warn">در انتظار تأیید ${REQ_FA[x.req.kind]||''}</span>`:'';
+const reqBtn=(col,x,kind)=>x.req?reqPill(x):`<button class="lnk del ${armed==='rq/'+col+'/'+x.id?'armed':''}" data-reqask="${col}/${x.id}|${kind}">${armed==='rq/'+col+'/'+x.id?'درخواست '+REQ_FA[kind]+' برود؟':'درخواست '+REQ_FA[kind]}</button>`;
+const reqTitle=(col,x)=>col==='forders'||col==='sorders'?(itemsTxt(x)||'سفارش')+' · '+fmtN(itemsTotal(x)+(+x.fee||0)):col==='gsales'?(x.name||'فاکتور')+' · '+fmtN(x.amount):fmtN(x.amount)+(x.items&&x.items.length?' · '+itemsTxt(x):'');
+function approvalsCard(){
+  if(!isMgr())return '';
+  const rows=REQ_COLS.flatMap(c=>(state[c]||[]).filter(x=>x.req).map(x=>({c,x}))).sort((a,b)=>(a.x.req.at||0)-(b.x.req.at||0));
+  if(!rows.length)return '';
+  return `<section class="card" style="border-color:var(--warn)"><div class="row"><h3>در انتظار تأیید تو</h3><span class="small muted">${fmtN(rows.length)} درخواست</span></div>
+    <ul class="list">${rows.map(({c,x})=>`<li><div class="grow"><div class="t">${REQ_FA[x.req.kind]||''}: ${esc(reqTitle(c,x))}</div><div class="m">${esc(pname(x.req.by)||'')} · ${jd(x.date||TODAY)}${x.req.reason?' · '+esc(x.req.reason):''}</div></div>
+      <button class="btn" style="padding:4px 10px;font-size:.8rem" data-reqok="${c}/${x.id}">تأیید</button><button class="lnk" data-reqno="${c}/${x.id}">رد</button></li>`).join('')}</ul></section>`;
+}
+const withApprovals=f=>()=>approvalsCard()+f();
+const SCREENS={history:scrHistory,bdash:scrBDash,units:scrUnits,dues:scrDues,tickets:scrTickets,settings:scrSettings,club:scrClub,debts:scrDebts,cost:scrCost,cprofit:scrCProfit,gprofit:scrGProfit,fsales:withApprovals(scrFSales),pos:withApprovals(scrPos),kitchen:scrKitchen,menu:scrMenu,rdash:scrRDash,jobs:scrJobs,myjobs:scrMyJobs,parts:scrParts,rhome:withApprovals(scrRHome),rsell:withApprovals(scrRSell),ghome:withApprovals(scrGHome),plans:scrPlans,cdash:scrCDash,ccars:scrCCars,leads:scrLeads,cvisits:scrCVisits,cdeals:scrCDeals,pshare:scrPShare,gsell:withApprovals(scrGSell),gstock:scrGStock,edash:scrEDash,listings:scrListings,buyers:scrBuyers,visits:scrVisits,edeals:scrEDeals,nasieh:scrNasieh,checks:scrChecks,ssales:withApprovals(scrSSales),sorders:withApprovals(scrSOrders),ship:scrShip,stock:scrStock,customers:scrCustomers,income:scrIncome,appts:scrAppts,myappts:scrMyAppts,clients:scrClients,earn:scrEarn,home:scrHome,tasks:scrTasks,money:scrMoney,ideas:scrIdeas,branches:scrBranches,content:scrContent,report:scrReport,order:scrOrder,payments:scrPayments};
 
 // ---------- render ----------
 // Owners, managers, the platform admin and anyone looking at a sample may view the panel as any role.
@@ -2776,6 +2797,11 @@ V.addEventListener('click',async e=>{
   if(d.day!==undefined){ui.day=d.day==='0'?TODAY:addDays(ui.day||TODAY,+d.day);render();return}
   if(d.stafff){ui.staffF=d.stafff;render();return}
   if(d.fcancel){if(armed!=='fc/'+d.fcancel){armed='fc/'+d.fcancel;render();return}armed=null;await write(()=>D('forders/'+d.fcancel).update({status:'لغو',updatedAt:Date.now()}),'سفارش لغو شد');return}
+  if(d.reqask){const [path,kind]=d.reqask.split('|');if(armed!=='rq/'+path){armed='rq/'+path;render();return}armed=null;await write(()=>D(path).update({req:{kind},updatedAt:Date.now()}),'درخواست برای مدیر رفت');return}
+  if(d.reqok){const [c]=d.reqok.split('/');const x=(state[c]||[]).find(y=>c+'/'+y.id===d.reqok);if(!x||!x.req)return;
+    if(c==='rsales'||c==='gsales')await write(()=>D(d.reqok).delete(),'مرجوعی تأیید شد');
+    else await write(()=>D(d.reqok).update({status:x.req.kind==='return'?'مرجوعی':'لغو',updatedAt:Date.now()}),REQ_FA[x.req.kind]+' تأیید شد');return}
+  if(d.reqno){await write(()=>D(d.reqno).update({req:null,updatedAt:Date.now()}),'درخواست رد شد');return}
   if(d.del){if(armed!==d.del){armed=d.del;render();return}armed=null;await write(()=>D(d.del).delete(),'حذف شد');return}
   if(d.confirm){await write(()=>D('payments/'+d.confirm).update({confirmed:true,confirmedBy:me.id,updatedAt:Date.now()}),'پرداخت تأیید شد');return}
   if(d.convert){const i=state.ideas.find(x=>x.id===d.convert);if(!i)return;await write(async()=>{await C('tasks').add({title:i.text.slice(0,140),from:me.id,to:me.id,due:addDays(TODAY,7),repeat:'none',category:'سایر',done:false,note:'از ایده‌ها',createdAt:Date.now()});await D('ideas/'+i.id).update({converted:true})},'به کارهای خودت اضافه شد');return}
@@ -2794,7 +2820,7 @@ V.addEventListener('change',async e=>{
     const all=items.length&&items.every(x=>x.done);
     await write(()=>D('plans/'+id).update({items,...(all&&p.status==='در حال درمان'?{status:'تمام‌شده'}:{}),updatedAt:Date.now()}),el.checked?(all?'همه درمان‌ها انجام شد':'انجام شد'):'برگشت');return}
   if(el.dataset.wscost){const v=Math.min(100,Math.max(1,+el.value||30));await write(()=>db.doc('workspaces/'+ws.id).update({costTarget:v}),'سقف '+costSrc().pct+' '+fmtN(v)+'٪ شد');return}
-  if(el.dataset.wsnum){const k=el.dataset.wsnum;if(!['capRate','goldMakerWage'].includes(k))return;const v=Math.max(0,+el.value||0);await write(()=>db.doc('workspaces/'+ws.id).update({[k]:v}),'ذخیره شد');return}
+  if(el.dataset.wsnum){const k=el.dataset.wsnum;if(!['capRate','goldMakerWage','discountMax'].includes(k))return;const v=Math.max(0,+el.value||0);await write(()=>db.doc('workspaces/'+ws.id).update({[k]:v}),'ذخیره شد');return}
   if(el.dataset.admuntil){const w=adm&&adm.workspaces.find(x=>x.id===el.dataset.admuntil);if(!w||!el.value)return;const ok=await write(()=>db.doc('workspaces/'+w.id).update({paidUntil:el.value}),'اعتبار تا '+jd(el.value));if(ok){w.paidUntil=el.value;render()}return}
   if(el.dataset.admsetplan){const id=el.dataset.admsetplan;const ok=await write(()=>db.doc('workspaces/'+id).update({plan:el.value}),'پلن '+PLANS[el.value]+' شد');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===id);if(w)w.plan=el.value;render()}return}
   if(el.dataset.clubcfg){const k=el.dataset.clubcfg;const v=k==='reward'?el.value.trim():Math.max(0,+el.value||0);const club={...(ws.club||{}),[k]:v};ws.club=club;await write(()=>db.doc('workspaces/'+ws.id).update({club}),'ذخیره شد');return}
@@ -2815,6 +2841,7 @@ V.addEventListener('change',async e=>{
   if(el.id==='dayPick'){ui.day=el.value||TODAY;render();return}
   if(el.id==='ap-service'){const sv=state.services.find(x=>x.id===el.value);const pr=document.getElementById('ap-price');if(sv&&pr)pr.value=sv.price;return}
   if(el.id==='rf'||el.id==='rt'){ui.from=document.getElementById('rf').value;ui.to=document.getElementById('rt').value;render();return}
+  if(el.dataset.set&&el.dataset.field==='status'&&['لغو','مرجوعی'].includes(el.value)&&!isMgr()&&el.dataset.set.startsWith('sorders/')){const k=el.value==='مرجوعی'?'return':'cancel';await write(()=>D(el.dataset.set).update({req:{kind:k},updatedAt:Date.now()}),'درخواست '+REQ_FA[k]+' برای مدیر رفت');render();return}
   if(el.dataset.set){const val=el.type==='number'?(+el.value||0):el.value;await write(()=>D(el.dataset.set).update({[el.dataset.field]:val,updatedAt:Date.now()}),'ذخیره شد');return}
   if(el.dataset.paid){await write(()=>D(el.dataset.paid).update({paid:el.checked,updatedAt:Date.now()}),el.checked?'پرداخت شد':'برگشت به پرداخت‌نشده');return}
   if(el.dataset.toggle){const t=state.tasks.find(x=>x.id===el.dataset.toggle);if(!t)return;
@@ -2912,10 +2939,11 @@ V.addEventListener('submit',async e=>{
       if(ok){ui.cart={};render()}return}
     case 'rsale':{if(!db){toast('اتصال به سرور برقرار نیست');return}
       const items=Object.keys(ui.cart).filter(k=>ui.cart[k]>0).map(id=>{const p=state.products.find(x=>x.id===id);return p?{pid:id,name:p.name,qty:ui.cart[id],price:+p.price||0,cost:+p.cost||0}:null}).filter(Boolean);
-      const amount=items.length?items.reduce((a,i)=>a+i.qty*i.price,0):+v.amount||0;
-      if(!amount){toast('مبلغ را بنویس');return}
+      const gross=items.length?items.reduce((a,i)=>a+i.qty*i.price,0):+v.amount||0, discount=Math.max(0,+v.discount||0), amount=gross-discount;
+      if(!gross){toast('مبلغ را بنویس');return}
+      if(discount>gross){toast('تخفیف از مبلغ بیشتر است');return}
       if(v.method==='نسیه'&&!v.customer){toast('برای نسیه نام مشتری را بنویس');return}
-      const ok=await write(async()=>{await C('rsales').add({date:TODAY,time:nowTime(),items,amount,method:v.method,customer:v.customer||'',by:me.id,createdAt:now});
+      const ok=await write(async()=>{await C('rsales').add({date:TODAY,time:nowTime(),items,amount:gross,discount,method:v.method,customer:v.customer||'',by:me.id,createdAt:now});
         if(v.method==='نسیه')await C('ledger').add({name:v.customer,phone:'',amount,date:TODAY,note:'خرید نسیه',by:me.id,createdAt:now})},'فروش ثبت شد');
       if(ok){ui.cart={};resetForm(f);render()}return}
     case 'sorder':{
@@ -2991,7 +3019,7 @@ let lastErr=null;
 async function write(fn,msg){
   if(!db){toast('اتصال به سرور برقرار نیست');return false}
   lastErr=null;
-  try{const r=await fn();toast(typeof msg==='function'?msg(r):msg);return true}catch(err){lastErr=err;toast(err&&err.code==='slot_taken'?'این ساعت با نوبت '+(err.data&&err.data.time||'')+(err.data&&err.data.client?' ('+err.data.client+')':'')+' تداخل دارد':err&&err.code==='preview'?'در حالت نمایش از نگاه همکار چیزی ثبت نمی‌شود':err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.data&&err.data.error==='multi_needs_pro'?'برای پنل دوم، یکی از پنل‌هایت باید Pro یا VIP باشد':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
+  try{const r=await fn();toast(typeof msg==='function'?msg(r):msg);return true}catch(err){lastErr=err;toast(err&&err.code==='slot_taken'?'این ساعت با نوبت '+(err.data&&err.data.time||'')+(err.data&&err.data.client?' ('+err.data.client+')':'')+' تداخل دارد':err&&err.code==='preview'?'در حالت نمایش از نگاه همکار چیزی ثبت نمی‌شود':err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.data&&err.data.error==='needs_approval'?'این کار تأیید مدیر می‌خواهد؛ درخواست بفرست':err&&err.data&&err.data.error==='discount_limit'?'این تخفیف از سقف تو بیشتر است؛ مدیر باید ثبتش کند':err&&err.data&&err.data.error==='multi_needs_pro'?'برای پنل دوم، یکی از پنل‌هایت باید Pro یا VIP باشد':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
 }
 
 // ---------- boot ----------
