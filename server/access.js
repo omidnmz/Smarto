@@ -8,7 +8,7 @@ export const WS_COLS = new Set([
   'people', 'products', 'sales', 'orders', 'payments', 'tasks', 'ideas', 'content', 'costs', 'salaries',
   'services', 'clients', 'appointments', 'sorders', 'menu', 'forders', 'inventory', 'jobs', 'parts',
   'rsales', 'ledger', 'checks', 'gsales', 'listings', 'visits', 'deals', 'plans', 'cars', 'cdeals',
-  'purchases', 'members', 'smslog', 'units', 'dues', 'tickets', 'notices',
+  'purchases', 'members', 'smslog', 'units', 'dues', 'tickets', 'notices', 'closings',
 ]);
 const TOP = new Set(['workspaces', 'requests', 'jobtypes']);
 const SEG = /^[A-Za-z0-9_\-.:]{1,100}$/;
@@ -20,6 +20,7 @@ const ROLE_ONLY = {
   dues: ['owner', 'gm', 'board', 'accountant'],
   purchases: ['owner', 'gm', 'manager'],
   smslog: ['owner', 'gm', 'manager'],
+  closings: ['owner', 'gm', 'manager', 'cashier', 'seller', 'accountant'],
 };
 const PEOPLE_EDITORS = ['owner', 'gm'];
 
