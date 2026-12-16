@@ -68,7 +68,10 @@ export async function wsAccess(ctx, wsId) {
   if (ws?.deletedAt && !isAdmin(ctx.user)) a.ws = null;
   else if (ws) {
     if (isAdmin(ctx.user)) a = { read: true, write: true, role: 'owner', owner: true, ws };
-    else if (ctx.user && ws.ownerUid === ctx.user.id) a = { read: true, write: true, role: 'owner', owner: true, ws };
+    else if (ctx.user && ws.ownerUid === ctx.user.id) {
+      const r = await q(`select id from docs where parent=$1 and data->>'uid'=$2 limit 1`, [`workspaces/${wsId}/people`, ctx.user.id]);
+      a = { read: true, write: true, role: 'owner', owner: true, ws, personId: r.rows[0]?.id || null };
+    }
     else {
       if (ctx.user) {
         const r = await q(
@@ -152,6 +155,16 @@ export async function checkWrite(ctx, p, op, data) {
         const { uid, ...rest } = data;
         data = rest;
       }
+    }
+  }
+  // Who recorded something is the signed-in person, never a name the browser picked.
+  if (data && !admin && p.col !== 'people') {
+    if (op === 'add' && a.personId) {
+      if ('by' in data) data = { ...data, by: a.personId };
+      if (p.col === 'tasks' && 'from' in data) data = { ...data, from: a.personId };
+    } else if (op === 'update' && 'by' in data) {
+      const { by, ...rest } = data;
+      data = rest;
     }
   }
   return data;
