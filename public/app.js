@@ -155,7 +155,7 @@ const COST_CATS=['خرید و تأمین','حمل‌ونقل','قبوض','اجا
 const JMONTHS=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
 
 const state={};const resetState=()=>[...new Set(['ledger','members','smslog','rsales','gsales','sorders','jobs','cdeals','deals','clients','appointments','forders','plans','checks','purchases','inventory',...STORE_COLS,...APPT_COLS,...SHOP_COLS,...FOOD_COLS,...REPAIR_COLS,...RETAIL_COLS,...GOLD_COLS,...RE_COLS,...DENTAL_COLS,...CAR_COLS,...BLD_COLS])].forEach(c=>state[c]=[]);resetState();
-const ui={day:null,staffF:'همه',q:'',period:'today',source:'all',from:'',to:'',taskTab:'received',taskCat:'همه',moneyTab:'costs',salMonth:null,contentSt:'همه'};
+const ui={day:null,staffF:'همه',q:'',period:'today',source:'all',from:'',to:'',taskTab:'received',taskCat:'همه',moneyTab:'costs',salMonth:null,pnlMonth:null,contentSt:'همه'};
 let db=null, me=null, armed=null, loaded=new Set();
 
 // ---------- helpers ----------
@@ -293,9 +293,85 @@ function scrTasks(){
   ${done.length?`<section class="card"><h3 class="muted">انجام‌شده</h3><ul class="list">${done.map(taskItem).join('')}</ul></section>`:''}`;
 }
 
+// ---------- monthly profit & loss ----------
+const PNL_ROLES=['owner','gm','accountant','board'];
+function pnlMonths(n=12){const out=[];let f=monthStart(TODAY),t=addDays(monthStart(addDays(f,40)),-1);
+  for(let i=0;i<n;i++){out.push({k:jkey(f),f,t});t=addDays(f,-1);f=monthStart(t)}return out}
+function pnlData(f,t,k){
+  const inR=d=>d&&d>=f&&d<=t, inc=[], exp=[], ty=ws.type;
+  const line=(arr,label,rows)=>{rows=rows.filter(r=>+r.amount);if(rows.length)arr.push({label,amount:rows.reduce((a,r)=>a+r.amount,0),rows})};
+  const S=c=>state[c]||[];
+  if(ty==='cafe'||ty==='restaurant'){
+    line(inc,'فروش سفارش‌ها',S('forders').filter(o=>fValid(o)&&inR(o.date)).map(o=>({date:o.date,title:(o.kind||'سفارش')+(o.table?' · میز '+o.table:''),amount:itemsTotal(o)})));
+    line(exp,'خرید مواد اولیه',S('purchases').filter(x=>inR(x.date)).map(x=>({date:x.date,title:x.name||'خرید',amount:+x.total||0})));
+  }else if(ty==='retail'){
+    const rs=S('rsales').filter(s=>inR(s.date));
+    line(inc,'فروش',rs.map(s=>({date:s.date,title:s.customer||'فروش',amount:+s.amount||0})));
+    line(exp,'بهای تمام‌شده کالای فروخته‌شده',rs.map(s=>({date:s.date,title:s.customer||'فروش',amount:(s.items||[]).reduce((a,i)=>a+(+i.qty||0)*(+i.cost||0),0)})));
+  }else if(ty==='shop'){
+    line(inc,'فروش سفارش‌ها',S('sorders').filter(o=>isPaidO(o)&&inR(o.date)).map(o=>({date:o.date,title:(o.customer||'سفارش')+(o.channel?' · '+o.channel:''),amount:oTotal(o)})));
+  }else if(ty==='store'){
+    line(inc,'فروش',S('sales').filter(s=>inR(s.date)).map(s=>({date:s.date,title:s.product||'فروش',amount:saleAmt(s)})));
+  }else if(ty==='gold'){
+    line(inc,'فروش طلا',gSold().filter(s=>inR(s.date)).map(s=>({date:s.date,title:s.name||'فاکتور',amount:+s.amount||0})));
+    line(exp,'خرید طلای کهنه',S('gsales').filter(s=>s.kind==='خرید'&&inR(s.date)).map(s=>({date:s.date,title:s.name||s.customer||'خرید',amount:+s.amount||0})));
+  }else if(ty==='repair'){
+    const del=S('jobs').filter(j=>j.status==='تحویل‌شده'&&inR(j.deliveredOn||j.date));
+    line(inc,'تعمیرات تحویل‌شده',del.map(j=>({date:j.deliveredOn||j.date,title:(j.device||'تعمیر')+' · '+(j.code||''),amount:jAmt(j)})));
+    line(exp,'قطعات مصرفی',del.map(j=>({date:j.deliveredOn||j.date,title:(j.device||'تعمیر')+' · '+(j.code||''),amount:+j.partsCost||0})));
+  }else if(ty==='cars'){
+    const ds=S('cdeals').filter(d=>inR(d.date));
+    line(inc,'سود معاملات ماشین',ds.map(d=>({date:d.date,title:d.title||d.buyer||'معامله',amount:dealProfit(d)})));
+    line(exp,'سهم فروشنده‌ها',ds.map(d=>({date:d.date,title:d.title||d.buyer||'معامله',amount:Math.round((+d.commission||0)*(+d.agentShare||0)/100)})));
+  }else if(ty==='realestate'){
+    line(inc,'کمیسیون قراردادها',S('deals').filter(d=>inR(d.date)).map(d=>({date:d.date,title:d.title||d.kind||'قرارداد',amount:+d.commission||0})));
+  }else if(BLD_TYPES.includes(ty)){
+    line(inc,'شارژ وصول‌شده',S('dues').filter(d=>d.paidOn?inR(d.paidOn):(d.paid&&d.month===k)).map(d=>({date:d.paidOn||f,title:'واحد '+(d.unitNo||''),amount:d.paid?+d.amount||0:+d.paidAmt||0})));
+  }else{
+    line(inc,'نوبت‌های انجام‌شده',S('appointments').filter(a=>isDone(a)&&inR(a.date)).map(a=>({date:a.date,title:(a.service||'نوبت')+(a.client?' · '+a.client:''),amount:+a.price||0})));
+    if(ty==='dental'){const rows=[];S('plans').forEach(p=>(p.payments||[]).forEach(x=>{if(inR(x.date))rows.push({date:x.date,title:'طرح درمان '+(p.client||p.title||''),amount:+x.amount||0})}));line(inc,'پرداخت طرح درمان',rows)}
+  }
+  const byCat={};S('costs').filter(c=>inR(c.date)).forEach(c=>(byCat[c.category||'سایر']=byCat[c.category||'سایر']||[]).push({date:c.date,title:c.title||'',amount:+c.amount||0}));
+  Object.entries(byCat).forEach(([c,rows])=>line(exp,'هزینه · '+c,rows));
+  line(exp,'حقوق تیم',S('salaries').filter(s=>s.month===k).map(s=>({date:f,title:s.person||'',amount:+s.amount||0})));
+  const ti=inc.reduce((a,x)=>a+x.amount,0), te=exp.reduce((a,x)=>a+x.amount,0);
+  return {inc,exp,ti,te,net:ti-te};
+}
+function pnlBody(tabs){
+  const months=pnlMonths(), m=months.find(x=>x.k===ui.pnlMonth)||months[0], d=pnlData(m.f,m.t,m.k);
+  const six=months.slice(0,6).map(x=>({x,net:pnlData(x.f,x.t,x.k).net}));
+  const max=Math.max(1,...six.map(y=>Math.abs(y.net)));
+  const lines=(arr)=>arr.length?`<ul class="list">${arr.map(x=>`<li><div class="grow"><div class="t">${esc(x.label)}</div><div class="m">${fmtN(x.rows.length)} ردیف</div></div><span class="num">${fmtN(x.amount)}</span></li>`).join('')}</ul>`:'<p class="small muted">موردی ثبت نشده است.</p>';
+  return `${tabs}
+  <div class="chips">${months.map(x=>`<button class="chip" data-pnlmonth="${x.k}" aria-pressed="${x.k===m.k}">${monthLabel(x.k)}</button>`).join('')}</div>
+  <div class="kpis">
+    <div class="kpi wide ${d.net<0?'alert':''}"><span class="lab">${d.net<0?'زیان':'سود'} ${monthLabel(m.k)}</span><span class="val">${fmtT(Math.abs(d.net))} <span class="small muted" style="font-weight:400">تومان</span></span><span class="hint">درآمد منهای هزینه‌های ثبت‌شده</span></div>
+    <div class="kpi"><span class="lab">درآمد</span><span class="val">${fmtT(d.ti)}</span><span class="hint">تومان</span></div>
+    <div class="kpi"><span class="lab">هزینه</span><span class="val">${fmtT(d.te)}</span><span class="hint">تومان</span></div>
+  </div>
+  <section class="card"><div class="row"><h3>درآمد</h3><span class="num small">${fmtN(d.ti)}</span></div>${lines(d.inc)}</section>
+  <section class="card"><div class="row"><h3>هزینه</h3><span class="num small">${fmtN(d.te)}</span></div>${lines(d.exp)}</section>
+  <section class="card"><h3>شش ماه اخیر</h3><ul class="list">${six.map(({x,net})=>`<li><span class="grow t">${monthLabel(x.k)}</span><span class="small muted" style="flex:0 0 35%"><span style="display:inline-block;height:6px;border-radius:3px;background:${net<0?'var(--bad,#c0392b)':'var(--ok,#2e8b57)'};width:${Math.round(Math.abs(net)/max*100)}%"></span></span><span class="num">${net<0?'−':''}${fmtN(Math.abs(net))}</span></li>`).join('')}</ul></section>
+  <button class="btn" data-pnlcsv="${m.k}" style="width:100%">دانلود فایل اکسل برای حسابدار (CSV)</button>
+  <p class="small muted">فایل شامل خلاصه سود و زیان و ریز همه ردیف‌های درآمد و هزینه همین ماه است و در اکسل با فارسی درست باز می‌شود. درآمد بر اساس فروش و پرداخت‌های ثبت‌شده در پنل حساب شده است.</p>`;
+}
+function pnlCsv(k){
+  const m=pnlMonths().find(x=>x.k===k);if(!m)return;
+  const d=pnlData(m.f,m.t,m.k), q=v=>{v=String(v??'');return /[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const jn=x=>{const p=jp(x);return p.y+'/'+String(p.m).padStart(2,'0')+'/'+String(p.d).padStart(2,'0')};
+  const out=[['گزارش سود و زیان',ws.name||'',monthLabel(k)],['از',jn(m.f),'تا',jn(m.t)],[],['بخش','شرح','مبلغ (تومان)']];
+  d.inc.forEach(x=>out.push(['درآمد',x.label,x.amount]));out.push(['','جمع درآمد',d.ti]);
+  d.exp.forEach(x=>out.push(['هزینه',x.label,x.amount]));out.push(['','جمع هزینه',d.te]);
+  out.push(['',d.net<0?'زیان':'سود',d.net],[],['بخش','دسته','تاریخ','تاریخ میلادی','شرح','مبلغ (تومان)']);
+  [['درآمد',d.inc],['هزینه',d.exp]].forEach(([s,arr])=>arr.forEach(x=>x.rows.slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))).forEach(r=>out.push([s,x.label,jn(r.date),r.date,r.title,r.amount]))));
+  const blob=new Blob(['﻿'+out.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='smarto-pnl-'+k+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+
 function scrMoney(){
-  const tabs=`<div class="seg">${[['costs','هزینه‌ها'],['debts','بدهکاران'],['salaries','حقوق تیم']].map(([k,l])=>`<button data-moneytab="${k}" aria-pressed="${ui.moneyTab===k}">${l}</button>`).join('')}</div>`;
+  const tabs=`<div class="seg">${[['costs','هزینه‌ها'],['debts','بدهکاران'],['salaries','حقوق تیم'],...(PNL_ROLES.includes(me.role)?[['pnl','سود و زیان']]:[])].map(([k,l])=>`<button data-moneytab="${k}" aria-pressed="${ui.moneyTab===k}">${l}</button>`).join('')}</div>`;
   if(ui.moneyTab==='debts')return tabs+debtsBody();
+  if(ui.moneyTab==='pnl'&&PNL_ROLES.includes(me.role))return pnlBody(tabs);
   if(ui.moneyTab==='costs'){
     const ms=monthStart(TODAY);
     const today=state.costs.filter(c=>c.date===TODAY).reduce((a,c)=>a+(+c.amount||0),0);
@@ -2772,6 +2848,8 @@ V.addEventListener('click',async e=>{
   if(d.taskcat){ui.taskCat=d.taskcat;render();return}
   if(d.moneytab){ui.moneyTab=d.moneytab;render();return}
   if(d.salmonth){ui.salMonth=d.salmonth;render();return}
+  if(d.pnlmonth){ui.pnlMonth=d.pnlmonth;render();return}
+  if(d.pnlcsv){pnlCsv(d.pnlcsv);return}
   if(d.contentst){ui.contentSt=d.contentst;render();return}
   if(d.day!==undefined){ui.day=d.day==='0'?TODAY:addDays(ui.day||TODAY,+d.day);render();return}
   if(d.stafff){ui.staffF=d.stafff;render();return}
