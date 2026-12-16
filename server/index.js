@@ -13,6 +13,7 @@ import { authRoutes, currentUser } from './auth.js';
 import { AccessError } from './access.js';
 import { adminRoutes } from './admin.js';
 import { metricsRoutes, migrateMetrics } from './metrics.js';
+import { receiptRoutes } from './receipts.js';
 import { clubRoutes } from './club.js';
 import { inviteRoutes } from './invites.js';
 import { exportRoutes } from './export.js';
@@ -67,6 +68,7 @@ app.setErrorHandler((err, req, reply) => {
 authRoutes(app);
 adminRoutes(app);
 metricsRoutes(app);
+receiptRoutes(app);
 clubRoutes(app);
 inviteRoutes(app);
 exportRoutes(app);
