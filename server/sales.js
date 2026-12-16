@@ -13,10 +13,6 @@ const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) 
 const r1000 = (x) => Math.round(x / 1000) * 1000;
 const productPath = (wsId, pid) => `workspaces/${wsId}/products/${pid}`;
 
-export async function migrateSales() {
-  await q(`create table if not exists counters (ws_id text not null, name text not null, n bigint not null, primary key (ws_id, name))`);
-}
-
 // The same arithmetic as the gold invoice form: metal value at the day's rate for its karat,
 // then the maker's wage, the shop's profit and tax on wage and profit, each rounded to 1,000.
 export function goldAmounts(d) {

@@ -2052,6 +2052,7 @@ function clubRow(c,cfg,paid){
       ${paid?`<div class="small">${tierPill(c)} خرید ۱۲ ماه ${fmtT(c.year)} تومان${c.tier==='gold'?' · تخفیف '+fmtN(cfg.goldOff)+'٪':c.tier==='silver'?' · تخفیف '+fmtN(cfg.silverOff)+'٪':''}</div>
         <div class="row" style="justify-content:flex-start;gap:6px"><span class="small">کیف پول: <b class="num">${fmtN(c.wallet)}</b></span><input class="inline" id="wl-${esc(c.key)}" type="number" min="0" step="10000" placeholder="مبلغ" style="width:100px"><button class="chip" data-wallet="${esc(c.key)}|1">شارژ / کارت هدیه</button>${c.wallet?`<button class="chip" data-wallet="${esc(c.key)}|-1">برداشت</button>`:''}</div>`:''}
       ${!m?`<button class="lnk" data-joinmember="${esc(c.key)}" style="justify-self:start">افزودن تولد و یادداشت</button>`:`<div class="row" style="justify-content:flex-start;gap:6px"><select class="inline" data-mbday="${m.id}|m"><option value="">ماه تولد</option>${JMONTHS.map((x,i)=>`<option value="${i+1}"${String(c.birthday).split('-')[0]==String(i+1)?' selected':''}>${x}</option>`).join('')}</select><input class="inline" type="number" min="1" max="31" style="width:60px" placeholder="روز" value="${esc(String(c.birthday).split('-')[1]||'')}" data-mbday="${m.id}|d"><input class="inline" style="flex:1" placeholder="یادداشت" value="${esc(m.note||'')}" data-set="members/${m.id}" data-field="note"></div>`}
+      ${m&&paid?`<label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" style="width:auto;flex:none" data-nopromo="${m.id}"${m.noPromo?' checked':''}> پیامک تبلیغاتی برایش نرود (لغو عضویت)</label>`:''}
       ${c.phone?`<a class="chip" href="tel:${esc(c.phone)}" style="justify-self:start">تماس</a>`:''}
     </div></details></li>`;
 }
@@ -2718,8 +2719,8 @@ V.addEventListener('click',async e=>{
     if(!to||!to.length||!text.trim()){toast('متن و گیرنده لازم است');return}
     ui.smsText=text;ui.smsSegFor=seg;
     if(armed!=='sms/'+seg){armed='sms/'+seg;render();return}armed=null;
-    try{const r=await smarto.sms.send({ws:ws.id,to:to.map(c=>({phone:c.phone,name:c.name})),text,kind:promo?'promo':'service',segment:label});toast(r.status==='آزمایشی'?'ثبت شد (حالت آزمایشی، ارسال نشد)':'به '+fmtN(r.count)+' نفر فرستاده شد');ui.smsText=undefined}
-    catch(e){toast(e.code==='quota'?'اعتبار پیامک این ماه کافی نیست':e.code==='plan_required'?'پیامک در پلن Pro و VIP است':e.code==='sms_failed'?'ارسال پیامک ناموفق بود':'ارسال نشد')}
+    try{const r=await smarto.sms.send({ws:ws.id,to:to.map(c=>({phone:c.phone,name:c.name})),text,kind:promo?'promo':'service',segment:label});toast((r.status==='آزمایشی'?'ثبت شد (حالت آزمایشی، ارسال نشد)':'به '+fmtN(r.count)+' نفر فرستاده شد')+(r.skipped?' · '+fmtN(r.skipped)+' نفر لغو عضویت کرده‌اند':''));ui.smsText=undefined}
+    catch(e){toast(e.code==='quota'?'اعتبار پیامک این ماه کافی نیست':e.code==='plan_required'?'پیامک در پلن Pro و VIP است':e.code==='sms_failed'?'ارسال پیامک ناموفق بود':e.code==='all_opted_out'?'همه این افراد پیامک تبلیغاتی را لغو کرده‌اند':'ارسال نشد')}
     smsInfo=null;loadSms();return}
   if(d.redeem){const c=clubCustomers().find(x=>x.key===d.redeem);if(!c)return;ui.openMember=c.key;
     await write(async()=>{const m=c.member||await ensureMember(c);await D('members/'+m.id).update({redeemed:(+m.redeemed||0)+1,updatedAt:Date.now()})},'جایزه ثبت شد؛ کارت از نو شروع شد');return}
@@ -2798,6 +2799,7 @@ V.addEventListener('change',async e=>{
   if(el.dataset.admuntil){const w=adm&&adm.workspaces.find(x=>x.id===el.dataset.admuntil);if(!w||!el.value)return;const ok=await write(()=>db.doc('workspaces/'+w.id).update({paidUntil:el.value}),'اعتبار تا '+jd(el.value));if(ok){w.paidUntil=el.value;render()}return}
   if(el.dataset.admsetplan){const id=el.dataset.admsetplan;const ok=await write(()=>db.doc('workspaces/'+id).update({plan:el.value}),'پلن '+PLANS[el.value]+' شد');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===id);if(w)w.plan=el.value;render()}return}
   if(el.dataset.clubcfg){const k=el.dataset.clubcfg;const v=k==='reward'?el.value.trim():Math.max(0,+el.value||0);const club={...(ws.club||{}),[k]:v};ws.club=club;await write(()=>db.doc('workspaces/'+ws.id).update({club}),'ذخیره شد');return}
+  if(el.dataset.nopromo){const id=el.dataset.nopromo;await write(()=>D('members/'+id).update({noPromo:el.checked,updatedAt:Date.now()}),el.checked?'پیامک تبلیغاتی برایش نمی‌رود':'پیامک تبلیغاتی دوباره برایش می‌رود');return}
   if(el.dataset.mbday){const [id,part]=el.dataset.mbday.split('|');const m=state.members.find(x=>x.id===id);if(!m)return;const [bm,bd]=String(m.birthday||'-').split('-');const nm=part==='m'?el.value:bm,nd=part==='d'?el.value:bd;
     await write(()=>D('members/'+id).update({birthday:nm&&nd?(+nm)+'-'+(+nd):'',updatedAt:Date.now()}),'ذخیره شد');return}
   if(el.dataset.wsplan){await write(()=>db.doc('workspaces/'+ws.id).update({plan:el.value}),'پلن '+PLANS[el.value]+' شد');return}
