@@ -85,10 +85,10 @@ const APPT_COLS=['people','services','clients','appointments','inventory','purch
 const DENTAL_COLS=[...APPT_COLS,'plans'];
 const CAR_COLS=['people','cars','clients','visits','cdeals','checks','tasks','ideas','costs','salaries'];
 const SHOP_COLS=['people','products','sorders','tasks','ideas','costs','salaries'];
-const FOOD_COLS=['people','menu','forders','inventory','purchases','tasks','ideas','costs','salaries'];
+const FOOD_COLS=['people','menu','forders','inventory','purchases','tasks','ideas','costs','salaries','closings'];
 const REPAIR_COLS=['people','jobs','parts','tasks','ideas','costs','salaries'];
-const RETAIL_COLS=['people','products','rsales','ledger','checks','tasks','ideas','costs','salaries'];
-const GOLD_COLS=['people','products','gsales','ledger','checks','tasks','ideas','costs','salaries'];
+const RETAIL_COLS=['people','products','rsales','ledger','checks','tasks','ideas','costs','salaries','closings'];
+const GOLD_COLS=['people','products','gsales','ledger','checks','tasks','ideas','costs','salaries','closings'];
 const RE_COLS=['people','listings','clients','visits','deals','tasks','ideas','costs','salaries'];
 const colsFor=t=>[...new Set([...colsFor0(t),'ledger','members','smslog'])];
 const colsFor0=t=>({store:STORE_COLS,shop:SHOP_COLS,cafe:FOOD_COLS,restaurant:FOOD_COLS,repair:REPAIR_COLS,retail:RETAIL_COLS,gold:GOLD_COLS,realestate:RE_COLS,dental:DENTAL_COLS,cars:CAR_COLS,building:BLD_COLS,complex:BLD_COLS}[t]||APPT_COLS);
@@ -2522,7 +2522,7 @@ function teamGroup(title,list,roles,isStore,hint){
 }
 // ---------- change history (owner and GM) ----------
 let hist=null, histBusy=false;
-const COL_FA={people:'تیم',products:'کالا',sales:'فروش',orders:'سفارش کالا',payments:'پرداخت',tasks:'کار',ideas:'ایده',content:'محتوا',costs:'هزینه',salaries:'حقوق',services:'خدمت',clients:'مشتری',appointments:'نوبت',sorders:'سفارش آنلاین',menu:'منو',forders:'سفارش',inventory:'انبار',jobs:'پذیرش تعمیر',parts:'قطعه',rsales:'فروش',ledger:'نسیه',checks:'چک',gsales:'فاکتور طلا',listings:'فایل ملک',visits:'بازدید',deals:'قرارداد',plans:'طرح درمان',cars:'ماشین',cdeals:'فروش ماشین',purchases:'خرید',members:'عضو باشگاه',units:'واحد',dues:'شارژ',tickets:'درخواست',notices:'اطلاعیه'};
+const COL_FA={closings:'بستن صندوق',people:'تیم',products:'کالا',sales:'فروش',orders:'سفارش کالا',payments:'پرداخت',tasks:'کار',ideas:'ایده',content:'محتوا',costs:'هزینه',salaries:'حقوق',services:'خدمت',clients:'مشتری',appointments:'نوبت',sorders:'سفارش آنلاین',menu:'منو',forders:'سفارش',inventory:'انبار',jobs:'پذیرش تعمیر',parts:'قطعه',rsales:'فروش',ledger:'نسیه',checks:'چک',gsales:'فاکتور طلا',listings:'فایل ملک',visits:'بازدید',deals:'قرارداد',plans:'طرح درمان',cars:'ماشین',cdeals:'فروش ماشین',purchases:'خرید',members:'عضو باشگاه',units:'واحد',dues:'شارژ',tickets:'درخواست',notices:'اطلاعیه'};
 const OP_FA={add:'ثبت کرد',update:'تغییر داد',set:'تغییر داد',delete:'حذف کرد',restore:'برگرداند'};
 const KEY_FA={amount:'مبلغ',price:'قیمت',status:'وضعیت',paid:'پرداخت',qty:'تعداد',stock:'موجودی',name:'نام',title:'عنوان',date:'تاریخ',time:'ساعت',method:'روش پرداخت',pay:'پرداخت',discount:'تخفیف',confirmed:'تأیید',role:'نقش',note:'یادداشت',staff:'متخصص',total:'جمع',commission:'کمیسیون',profit:'سود',buyPrice:'قیمت خرید',items:'اقلام',payments:'پرداخت‌ها'};
 async function loadHist(more){if(!ws||histBusy)return;histBusy=true;
@@ -2675,6 +2675,34 @@ function firstStepsCard(){
 }
 function closeWs(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];ws=null;me=null;ls.set('ws','');uiView='landing';resetState();render();window.scrollTo({top:0})}
 
+// ---------- closing the till ----------
+// At the end of a day or shift the cashier counts the cash; the server works out what should be
+// there from the day's paid sales and stores the difference (server/cashup.js). This preview uses
+// the same rules.
+const TILL_ROLES=['owner','gm','manager','cashier','seller'];
+const canTill=()=>me&&(me.role==='owner'||TILL_ROLES.includes(me.role));
+function tillExpected(day){
+  const by={};let count=0;const add=(m,a)=>{const k=m||'نامشخص';by[k]=(by[k]||0)+a};
+  if(isFood()){state.forders.filter(o=>o.date===day&&fValid(o)&&o.paid&&o.pay!=='نسیه').forEach(o=>{add(o.pay,itemsTotal(o));count++})}
+  else if(ws.type==='retail'){state.rsales.filter(s=>s.date===day).forEach(s=>{add(s.method,+s.amount||0);count++})}
+  else if(ws.type==='gold'){state.gsales.filter(s=>s.date===day).forEach(s=>{add(s.method,s.kind==='خرید'?-(+s.amount||0):+s.amount||0);count++})}
+  return {by,count};
+}
+function tillCard(){
+  if(!canTill()||!['cafe','restaurant','retail','gold'].includes(ws.type))return '';
+  const e=tillExpected(TODAY), cash=e.by['نقد']||0;
+  const past=[...state.closings].sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,5);
+  const diffPill=d=>d===0?'<span class="pill p-ok">بدون اختلاف</span>':`<span class="pill ${d<0?'p-bad':'p-warn'}">${d<0?'کسری':'اضافه'} ${fmtN(Math.abs(d))}</span>`;
+  return `<section class="card"><div class="row"><h3>بستن صندوق امروز</h3><span class="small muted">${fmtN(e.count)} فروش پرداخت‌شده</span></div>
+    <div class="small">${Object.keys(e.by).length?Object.entries(e.by).map(([m,a])=>`${esc(m)}: <b class="num">${fmtN(a)}</b>`).join(' · '):'هنوز فروش پرداخت‌شده‌ای ثبت نشده'}</div>
+    <form class="f" data-form="till">
+      <label>نقد شمرده‌شده در صندوق (تومان)<input id="tl-counted" name="counted" type="number" min="0" step="1000" required placeholder="باید ${fmtN(cash)} باشد"></label>
+      <label>یادداشت<input id="tl-note" name="note" placeholder="مثلاً پول خرد برای فردا"></label>
+      <button class="btn full">بستن صندوق</button></form>
+    ${past.length?`<ul class="list">${past.map(c=>`<li><div class="grow"><div class="t">${jd(c.date)} · ${esc(pname(c.by)||'')}</div><div class="m">نقد ${fmtN(c.cash)} · شمرده ${fmtN(c.counted)} · کل ${fmtN(c.total)}${c.note?' · '+esc(c.note):''}</div></div>${diffPill(+c.diff||0)}${delBtn('closings',c.id)}</li>`).join('')}</ul>`:''}
+  </section>`;
+}
+const withTill=f=>()=>f()+tillCard();
 // ---------- manager approval ----------
 // Staff ask for a cancellation or a return by putting a request on the record; the owner, GM or
 // manager approves or turns it down here. The server enforces the same rules (server/approvals.js).
@@ -2693,7 +2721,7 @@ function approvalsCard(){
       <button class="btn" style="padding:4px 10px;font-size:.8rem" data-reqok="${c}/${x.id}">تأیید</button><button class="lnk" data-reqno="${c}/${x.id}">رد</button></li>`).join('')}</ul></section>`;
 }
 const withApprovals=f=>()=>approvalsCard()+f();
-const SCREENS={history:scrHistory,bdash:scrBDash,units:scrUnits,dues:scrDues,tickets:scrTickets,settings:scrSettings,club:scrClub,debts:scrDebts,cost:scrCost,cprofit:scrCProfit,gprofit:scrGProfit,fsales:withApprovals(scrFSales),pos:withApprovals(scrPos),kitchen:scrKitchen,menu:scrMenu,rdash:scrRDash,jobs:scrJobs,myjobs:scrMyJobs,parts:scrParts,rhome:withApprovals(scrRHome),rsell:withApprovals(scrRSell),ghome:withApprovals(scrGHome),plans:scrPlans,cdash:scrCDash,ccars:scrCCars,leads:scrLeads,cvisits:scrCVisits,cdeals:scrCDeals,pshare:scrPShare,gsell:withApprovals(scrGSell),gstock:scrGStock,edash:scrEDash,listings:scrListings,buyers:scrBuyers,visits:scrVisits,edeals:scrEDeals,nasieh:scrNasieh,checks:scrChecks,ssales:withApprovals(scrSSales),sorders:withApprovals(scrSOrders),ship:scrShip,stock:scrStock,customers:scrCustomers,income:scrIncome,appts:scrAppts,myappts:scrMyAppts,clients:scrClients,earn:scrEarn,home:scrHome,tasks:scrTasks,money:scrMoney,ideas:scrIdeas,branches:scrBranches,content:scrContent,report:scrReport,order:scrOrder,payments:scrPayments};
+const SCREENS={history:scrHistory,bdash:scrBDash,units:scrUnits,dues:scrDues,tickets:scrTickets,settings:scrSettings,club:scrClub,debts:scrDebts,cost:scrCost,cprofit:scrCProfit,gprofit:scrGProfit,fsales:withApprovals(scrFSales),pos:withApprovals(withTill(scrPos)),kitchen:scrKitchen,menu:scrMenu,rdash:scrRDash,jobs:scrJobs,myjobs:scrMyJobs,parts:scrParts,rhome:withApprovals(scrRHome),rsell:withApprovals(withTill(scrRSell)),ghome:withApprovals(scrGHome),plans:scrPlans,cdash:scrCDash,ccars:scrCCars,leads:scrLeads,cvisits:scrCVisits,cdeals:scrCDeals,pshare:scrPShare,gsell:withApprovals(withTill(scrGSell)),gstock:scrGStock,edash:scrEDash,listings:scrListings,buyers:scrBuyers,visits:scrVisits,edeals:scrEDeals,nasieh:scrNasieh,checks:scrChecks,ssales:withApprovals(scrSSales),sorders:withApprovals(scrSOrders),ship:scrShip,stock:scrStock,customers:scrCustomers,income:scrIncome,appts:scrAppts,myappts:scrMyAppts,clients:scrClients,earn:scrEarn,home:scrHome,tasks:scrTasks,money:scrMoney,ideas:scrIdeas,branches:scrBranches,content:scrContent,report:scrReport,order:scrOrder,payments:scrPayments};
 
 // ---------- render ----------
 // Owners, managers, the platform admin and anyone looking at a sample may view the panel as any role.
@@ -2977,6 +3005,7 @@ V.addEventListener('submit',async e=>{
   const now=Date.now();let col,data,msg='ثبت شد';
   switch(f.dataset.form){
     case 'task':col='tasks';data={title:v.title,from:me.id,to:v.to||me.id,due:v.due,repeat:v.repeat,category:v.category,note:v.note,done:false};msg=v.to&&v.to!==me.id?'برای '+pname(v.to)+' فرستاده شد':'به کارهایت اضافه شد';break;
+    case 'till':{const ok=await write(()=>C('closings').add({date:TODAY,counted:+v.counted||0,note:v.note||''}),'صندوق بسته شد؛ اختلاف در فهرست پایین آمده است');if(ok)resetForm(f);return}
     case 'cost':col='costs';data={title:v.title,amount:+v.amount,category:v.category,date:v.date,by:me.id};break;
     case 'salary':col='salaries';data={person:v.person,amount:+v.amount,month:v.month,paid:false};break;
     case 'idea':col='ideas';data={text:v.text,by:me.id,converted:false};break;
