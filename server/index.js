@@ -9,6 +9,7 @@ import { seedSamples } from './seed.js';
 import { authRoutes, currentUser } from './auth.js';
 import { AccessError } from './access.js';
 import { adminRoutes } from './admin.js';
+import { receiptRoutes } from './receipts.js';
 import { clubRoutes } from './club.js';
 import { publicRoutes, wsForHost } from './public.js';
 import * as store from './store.js';
@@ -49,6 +50,7 @@ app.setErrorHandler((err, req, reply) => {
 
 authRoutes(app);
 adminRoutes(app);
+receiptRoutes(app);
 clubRoutes(app);
 publicRoutes(app);
 

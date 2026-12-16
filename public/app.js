@@ -181,6 +181,8 @@ const pname=id=>{const p=person(id);return p?p.name:'—'};
 const saleAmt=s=>(+s.qty||0)*(+s.price||0);
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,1800)}
 const empty=t=>`<div class="empty">${t}</div>`;
+// Opens a printable receipt with a link that can be sent to the customer.
+const rcptBtn=(col,id,label='رسید')=>`<button class="lnk" data-receipt="${col}/${id}">${label}</button>`;
 const delBtn=(col,id,label='حذف')=>{const on=armed===col+'/'+id;return `<button class="lnk del ${on?'armed':''}" data-del="${col}/${id}">${on?'حذف شود؟':label}</button>`};
 const myBranch=()=>me?.role==='branch'?(me.branch||me.name):CENTRAL;
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
@@ -772,7 +774,7 @@ function scrPos(){
     ${open.length?`<ul class="list">${open.map(o=>`<li><div class="grow"><div class="t">${esc(o.kind)}${o.table?' · '+esc(o.table):''} <span class="small muted">${esc(o.time||'')}</span></div><div class="m">${esc(itemsTxt(o))}${o.note?' · '+esc(o.note):''}</div>
       <div class="row" style="justify-content:flex-start;gap:6px;margin-top:4px">${o.status==='آماده'?`<button class="btn" style="padding:4px 10px;font-size:.8rem" data-fstatus="${o.id}|تحویل‌شده">تحویل شد</button>`:''}
       <select class="inline" data-set="forders/${o.id}" data-field="pay" aria-label="روش پرداخت">${opts([['','پرداخت‌نشده'],...PAY_M.map(x=>[x,x]),['نسیه','نسیه']],o.paid||o.pay==='نسیه'?o.pay:'')}</select>${o.customer?`<span class="small muted">${esc(o.customer)}</span>`:''}</div></div>
-      <div style="display:grid;justify-items:end;gap:4px"><span class="num">${fmtN(itemsTotal(o))}</span>${fPill(o)}${o.paid?'<span class="pill p-ok">پرداخت شد</span>':''}${delBtn('forders',o.id,'لغو')}</div></li>`).join('')}</ul>`:empty('سفارش بازی نیست.')}</section>`;
+      <div style="display:grid;justify-items:end;gap:4px"><span class="num">${fmtN(itemsTotal(o))}</span>${fPill(o)}${o.paid?'<span class="pill p-ok">پرداخت شد</span>':''}${rcptBtn('forders',o.id)}${delBtn('forders',o.id,'لغو')}</div></li>`).join('')}</ul>`:empty('سفارش بازی نیست.')}</section>`;
 }
 function scrKitchen(){
   const q=state.forders.filter(o=>o.date===TODAY&&(o.status==='ثبت‌شده'||o.status==='در حال آماده‌سازی')).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
@@ -991,7 +993,7 @@ function jobLi(j,mode){
       ${mode==='desk'?`<label class="small muted" style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="chk" style="width:18px;height:18px;margin:0" data-paid="jobs/${j.id}" ${j.paid?'checked':''}>تسویه شد</label>`:''}
     </div>
     ${mode==='tech'?`<input class="inline" style="width:100%;margin-top:4px" placeholder="یادداشت تعمیر (مثلاً قطعه تعویض‌شده)" value="${esc(j.note||'')}" data-set="jobs/${j.id}" data-field="note">`:j.note?`<div class="m">یادداشت: ${esc(j.note)}</div>`:''}</div>
-    <div style="display:grid;justify-items:end;gap:4px">${jPill(j)}${j.estimate&&!j.price?`<span class="small muted">برآورد ${fmtT(j.estimate)}</span>`:''}${+j.deposit?`<span class="small muted">بیعانه ${fmtT(j.deposit)}</span>`:''}${mode==='desk'?delBtn('jobs',j.id):''}</div></li>`;
+    <div style="display:grid;justify-items:end;gap:4px">${jPill(j)}${j.estimate&&!j.price?`<span class="small muted">برآورد ${fmtT(j.estimate)}</span>`:''}${+j.deposit?`<span class="small muted">بیعانه ${fmtT(j.deposit)}</span>`:''}${mode==='desk'?rcptBtn('jobs',j.id,'قبض')+delBtn('jobs',j.id):''}</div></li>`;
 }
 function scrJobs(){
   const st=ui.jst||'باز', q=(ui.q||'').trim();
@@ -1067,7 +1069,7 @@ function scrRSell(){
       <button class="btn full">ثبت فروش</button>
       ${cb.rows.length?'<button type="button" class="lnk full" data-cartclear="1">خالی کردن</button>':''}</form></section>
   <section class="card"><div class="row"><h3>فروش امروز</h3><span class="num t">${fmtN(today.reduce((a,s)=>a+(+s.amount||0),0))}</span></div>
-    ${today.length?`<p class="small muted" style="margin:0">${Object.entries(byM).map(([k,v])=>esc(k)+': '+fmtN(v.a)).join(' · ')}</p><ul class="list">${today.slice(0,30).map(s=>`<li><div class="grow"><div class="t num">${fmtN(s.amount)}</div><div class="m">${esc(s.time||'')} · ${esc(s.method)}${s.customer?' · '+esc(s.customer):''}${s.items&&s.items.length?' · '+esc(itemsTxt(s)):''}</div></div>${delBtn('rsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فروشی ثبت نشده است.')}</section>`;
+    ${today.length?`<p class="small muted" style="margin:0">${Object.entries(byM).map(([k,v])=>esc(k)+': '+fmtN(v.a)).join(' · ')}</p><ul class="list">${today.slice(0,30).map(s=>`<li><div class="grow"><div class="t num">${fmtN(s.amount)}</div><div class="m">${esc(s.time||'')} · ${esc(s.method)}${s.customer?' · '+esc(s.customer):''}${s.items&&s.items.length?' · '+esc(itemsTxt(s)):''}</div></div>${rcptBtn('rsales',s.id)}${delBtn('rsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فروشی ثبت نشده است.')}</section>`;
 }
 function scrNasieh(){
   const q=(ui.q||'').trim();
@@ -1167,7 +1169,7 @@ function scrGSell(){
     <label class="full">توضیح<input id="gb-note" name="note" placeholder="مثلاً النگو شکسته"></label>
     <button class="btn full">ثبت خرید</button></form></details>
   <section class="card"><div class="row"><h3>امروز</h3><span class="num t">${fmtN(today.filter(s=>s.kind!=='خرید').reduce((a,s)=>a+(+s.amount||0),0))}</span></div>
-    ${today.length?`<ul class="list">${today.map(s=>`<li><div class="grow"><div class="t">${s.kind==='خرید'?'<span class="pill p-warn">خرید</span> ':''}${esc(s.name||'طلای کهنه')} · ${fmtG(s.weight)} گرم ${esc(karatLbl(s.karat))}</div><div class="m">${esc(s.time||'')}${s.method?' · '+esc(s.method):''}${s.customer?' · '+esc(s.customer):''}</div></div><span class="num">${fmtN(s.amount)}</span>${delBtn('gsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فاکتوری ثبت نشده است.')}</section>`;
+    ${today.length?`<ul class="list">${today.map(s=>`<li><div class="grow"><div class="t">${s.kind==='خرید'?'<span class="pill p-warn">خرید</span> ':''}${esc(s.name||'طلای کهنه')} · ${fmtG(s.weight)} گرم ${esc(karatLbl(s.karat))}</div><div class="m">${esc(s.time||'')}${s.method?' · '+esc(s.method):''}${s.customer?' · '+esc(s.customer):''}</div></div><span class="num">${fmtN(s.amount)}</span>${rcptBtn('gsales',s.id,s.kind==='خرید'?'رسید':'فاکتور')}${delBtn('gsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فاکتوری ثبت نشده است.')}</section>`;
 }
 function goldSumHtml(v){
   v=v||{weight:0,karat:750,rate:goldRate(),wage:15,profit:7,tax:10};
@@ -1383,7 +1385,7 @@ function scrPlans(){
       <div class="row small"><span class="muted">${fmtN(done)} از ${fmtN(items.length)} درمان انجام شد</span><span>پرداخت ${fmtT(paid)} از ${fmtT(tot)}${d?` · <b style="color:var(--bad)">مانده ${fmtT(d)}</b>`:''}</span></div>
       ${d&&me.role!=='staff'?`<div class="row" style="justify-content:flex-start;gap:6px"><input class="inline" id="pay-${p.id}" type="number" min="0" step="100000" placeholder="مبلغ قسط" style="flex:1"><button class="chip" data-planpay="${p.id}">ثبت پرداخت</button></div>`:''}
       ${p.note?`<div class="m">${esc(p.note)}</div>`:''}
-      ${['owner','gm'].includes(me.role)?`<div class="row" style="justify-content:flex-end">${delBtn('plans',p.id)}</div>`:''}</section>`}).join(''):empty('طرح درمانی با این شرایط نیست.')}`;
+      <div class="row" style="justify-content:flex-end;gap:8px">${rcptBtn('plans',p.id,'صورت‌حساب بیمار')}${['owner','gm'].includes(me.role)?delBtn('plans',p.id):''}</div></section>`}).join(''):empty('طرح درمانی با این شرایط نیست.')}`;
 }
 
 // ---------- car dealership ----------
@@ -2506,6 +2508,13 @@ V.addEventListener('click',async e=>{
   if(d.admpw){if(armed!=='admpw/'+d.admpw){armed='admpw/'+d.admpw;render();return}armed=null;try{const r=await smarto.admin.resetPassword(d.admpw);ui.admTemp={id:d.admpw,pw:r.password};render()}catch(e){toast('رمز موقت ساخته نشد')}return}
   if(d.logout){try{await smarto.logout()}catch(e){}myUid=null;myPhone=null;amOwner=false;renderAcct();smarto.reconnect();subscribeAccountData();uiView='landing';render();toast('از حساب خارج شدی');return}
   if(d.admin){uiView='admin';adm=null;ui.admQ='';render();window.scrollTo({top:0});return}
+  if(d.receipt){
+    // The tab is opened right away so the browser does not treat it as a pop-up.
+    const tab=window.open('','_blank');
+    try{const r=await smarto.receipt('workspaces/'+ws.id+'/'+d.receipt);const url=location.origin+r.url;
+      if(tab){tab.location=url}else{try{await navigator.clipboard.writeText(url);toast('لینک رسید کپی شد')}catch(e){location.href=url}}}
+    catch(e){if(tab)tab.close();toast(e.code==='permission_denied'?'اجازه دیدن این رسید را نداری':'رسید ساخته نشد')}
+    return}
   if(d.admreload){adm=null;render();return}
   if(d.admtab){ui.admTab=d.admtab;ui.admQ='';armed=null;render();return}
   if(d.admplan){ui.admPlan=d.admplan;render();return}

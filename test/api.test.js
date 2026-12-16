@@ -501,3 +501,28 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   assert.equal((await staff.add('workspaces', { name: 'پنل خودم', type: 'retail' })).status, 200);
   assert.ok(s.id);
 });
+
+test('receipts open with a signed link and show only what the customer should see', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const stranger = new Client();
+  await owner.login('09125252520');
+  await stranger.login('09125252521');
+  const wsId = (await owner.add('workspaces', { name: 'کافه رسید', type: 'cafe' })).body.id;
+  const ws = `workspaces/${wsId}`;
+  const o = (await owner.add(`${ws}/forders`, { date: '2026-12-16', time: '12:30', items: [{ name: 'لاته', qty: 2, price: 120000, cost: 33000 }], pay: 'کارت', paid: true, status: 'ثبت‌شده' })).body.id;
+  const r = await owner.call('POST', '/api/receipt', { path: `${ws}/forders/${o}` });
+  assert.equal(r.status, 200);
+  assert.match(r.body.url, /^\/r\//);
+  const page = await fetch(BASE + r.body.url);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.ok(html.includes('کافه رسید') && html.includes('لاته') && html.includes('۲۴۰٬۰۰۰'));
+  assert.ok(!html.includes('33000') && !html.includes('۳۳٬۰۰۰'));
+  // A changed link, someone else's receipt, or another kind of record does not open.
+  assert.equal((await fetch(BASE + r.body.url.slice(0, -2) + 'xx')).status, 404);
+  assert.equal((await stranger.call('POST', '/api/receipt', { path: `${ws}/forders/${o}` })).status, 403);
+  assert.equal((await owner.call('POST', '/api/receipt', { path: `${ws}/salaries/${o}` })).status, 400);
+  // Once the order is deleted, the link stops working.
+  await owner.call('DELETE', '/api/doc?path=' + encodeURIComponent(`${ws}/forders/${o}`));
+  assert.equal((await fetch(BASE + r.body.url)).status, 404);
+});

@@ -81,6 +81,7 @@
     login: (phone, password) => call('POST', '/api/auth/login', { phone, password }),
     setPassword: (current, next) => call('POST', '/api/auth/password', { current, next }),
     logout: () => call('POST', '/api/auth/logout', {}),
+    receipt: (path) => call('POST', '/api/receipt', { path }),
     sms: {
       status: (ws) => call('GET', '/api/sms/status?ws=' + encodeURIComponent(ws)),
       send: (body) => call('POST', '/api/sms', body),
