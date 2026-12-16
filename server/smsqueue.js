@@ -11,21 +11,6 @@ const RETRY_MS = [60e3, 5 * 60e3, 30 * 60e3]; // after the 1st, 2nd and 3rd fail
 const TIMEOUT_MS = 15e3;
 const base = () => process.env.KAVENEGAR_BASE || 'https://api.kavenegar.com';
 
-export async function migrateSmsQueue() {
-  await q(`create table if not exists sms_queue (
-    id bigserial primary key,
-    log_path text not null,
-    receptors jsonb not null,
-    message text not null,
-    tries int not null default 0,
-    next_at bigint not null,
-    status text not null default 'queued',
-    error text,
-    created_at bigint not null
-  )`);
-  await q(`create index if not exists sms_queue_due on sms_queue(next_at) where status='queued'`);
-}
-
 async function kavenegar(receptors, message) {
   const url = `${base()}/v1/${encodeURIComponent(process.env.KAVENEGAR_API_KEY)}/sms/send.json`;
   const body = new URLSearchParams({ receptor: receptors.join(','), message, sender: process.env.KAVENEGAR_SENDER });

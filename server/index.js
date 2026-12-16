@@ -8,13 +8,12 @@ import rateLimit from '@fastify/rate-limit';
 import compress from '@fastify/compress';
 import fstatic from '@fastify/static';
 import { migrate } from './db.js';
-import { migrateSales } from './sales.js';
-import { migrateSmsQueue, startSmsWorker } from './smsqueue.js';
+import { startSmsWorker } from './smsqueue.js';
 import { seedSamples } from './seed.js';
 import { authRoutes, currentUser } from './auth.js';
 import { AccessError } from './access.js';
 import { adminRoutes } from './admin.js';
-import { metricsRoutes, migrateMetrics } from './metrics.js';
+import { metricsRoutes } from './metrics.js';
 import { receiptRoutes } from './receipts.js';
 import { clubRoutes } from './club.js';
 import { inviteRoutes } from './invites.js';
@@ -22,6 +21,7 @@ import { exportRoutes } from './export.js';
 import { powRoutes } from './pow.js';
 import { publicRoutes, wsForHost } from './public.js';
 import * as store from './store.js';
+import { runRetention } from './retention.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL || 'info' }, bodyLimit: 256 * 1024,
@@ -68,6 +68,8 @@ app.addHook('onSend', async (req, reply, payload) => {
 app.decorateRequest('user', null);
 app.addHook('preHandler', async (req, reply) => {
   if (!req.url.startsWith('/api/')) return;
+  // Kavenegar's calls about incoming SMS carry a shared secret instead (server/club.js).
+  if (req.url.startsWith('/api/sms/inbound')) return;
   // Writes must come from our own page: a custom header cannot be sent cross-site without CORS.
   if (req.method !== 'GET' && req.headers['x-smarto'] !== '1') return reply.code(403).send({ error: 'bad_origin' });
   req.user = await currentUser(req);
@@ -143,10 +145,7 @@ app.setNotFoundHandler((req, reply) => {
   return reply.sendFile('index.html');
 });
 
-await migrate();
-await migrateMetrics();
-await migrateSales();
-await migrateSmsQueue();
+await migrate(app.log);
 if (process.env.SEED_SAMPLES !== 'false') {
   // Samples are reloaded on every start so their dates stay current; only the admin can change them anyway.
   const added = await seedSamples({ reset: true, log: app.log });
@@ -154,6 +153,10 @@ if (process.env.SEED_SAMPLES !== 'false') {
 }
 await store.pruneTombstones();
 setInterval(() => store.pruneTombstones().catch((e) => app.log.error(e)), 6 * 3600000).unref();
+// Erases what is past its keeping time (server/retention.js), now and every 6 hours.
+const retention = () => runRetention().then((r) => r && app.log.info({ retention: r }, 'retention run')).catch((e) => app.log.error(e));
+retention();
+setInterval(retention, 6 * 3600000).unref();
 startSmsWorker({ log: app.log, onChange: (parent) => store.bus.emit('change', parent) });
 const port = Number(process.env.PORT || 3000);
 await app.listen({ port, host: '0.0.0.0' });

@@ -19,10 +19,10 @@ before(async () => {
   if (!DB) return;
   const c = new pg.Client({ connectionString: DB });
   await c.connect();
-  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity, counters, tombstones, sms_queue cascade');
+  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity, counters, tombstones, history, admin_log, sms_optout, schema_migrations, sms_queue cascade');
   await c.end();
   srv = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000', POW_BITS: '8' },
+    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', KAVENEGAR_INBOUND_SECRET: 'inbound-test', LOGIN_IP_LIMIT: '1000', POW_BITS: '8' },
   });
   srv.stdout.on('data', (d) => { out += d; });
   srv.stderr.on('data', (d) => { out += d; });
@@ -1391,4 +1391,38 @@ test('what Pro adds is locked on the server, not only hidden in the panel', { sk
   assert.equal((await owner.patch(`${ws}/menu/${m.body.id}`, { price: 120000 })).status, 200);
   await admin.patch(ws, { plan: 'vip' });
   assert.deepEqual((await owner.get(`${ws}/menu`)).body.docs[0].data.recipe, [{ iid: 'x', qty: 2 }]);
+});
+
+test('advertising SMS skip customers who opted out', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const admin = await adminClient();
+  await owner.login('09125550601');
+  const w = await owner.add('workspaces', { name: 'کافه لغو', type: 'cafe' });
+  const ws = `workspaces/${w.body.id}`;
+  await admin.patch(ws, { plan: 'pro', smsQuota: 50 });
+  const m = await owner.add(`${ws}/members`, { name: 'رضا', phone: '09125550611', noPromo: true });
+  assert.equal(m.status, 200);
+  const to = [{ phone: '09125550611' }, { phone: '09125550612' }, { phone: '09125550613' }];
+  const send = (kind) => owner.call('POST', '/api/sms', { ws: w.body.id, text: 'تخفیف امروز', kind, to });
+  let r = await send('promo');
+  assert.equal(r.body.count, 2);
+  assert.equal(r.body.skipped, 1);
+  // A reply of «لغو۱۱» to the line, passed on by Kavenegar, opts the phone out of every business.
+  const inbound = (q) => new Client().call('GET', '/api/sms/inbound?' + new URLSearchParams(q), null, { csrf: false });
+  assert.equal((await inbound({ secret: 'wrong', from: '09125550612', message: 'لغو۱۱' })).status, 404);
+  assert.equal((await inbound({ secret: 'inbound-test', from: '09125550612', message: 'سلام' })).status, 200);
+  assert.equal((await send('promo')).body.skipped, 1);
+  const form = await fetch(`${BASE}/api/sms/inbound?secret=inbound-test`, {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ from: '+989125550612', message: 'لغو11', to: '1000', messageid: '1' }),
+  });
+  assert.equal(form.status, 200);
+  r = await send('promo');
+  assert.equal(r.body.count, 1);
+  assert.equal(r.body.skipped, 2);
+  // Service messages (a receipt, a reminder) still go to everyone.
+  assert.equal((await send('service')).body.count, 3);
+  // Nobody left to advertise to.
+  const only = await owner.call('POST', '/api/sms', { ws: w.body.id, text: 'x', kind: 'promo', to: to.slice(0, 2) });
+  assert.equal(only.body.error, 'all_opted_out');
 });

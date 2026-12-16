@@ -8,29 +8,6 @@ import { isAdmin, wsAccess, AccessError } from './access.js';
 //           Rows with a key are written once only, e.g. the first record of a collection in a business.
 // activity: one row per business, day and person, with how many writes they made that day.
 
-export async function migrateMetrics() {
-  await q(`
-create table if not exists events (
-  id bigserial primary key,
-  at bigint not null,
-  name text not null,
-  uid text,
-  ws_id text,
-  props jsonb,
-  key text unique
-);
-create index if not exists events_name_at_idx on events(name, at);
-create table if not exists activity (
-  ws_id text not null,
-  day int not null,
-  uid text not null,
-  writes int not null default 0,
-  primary key (ws_id, day, uid)
-);
-create index if not exists activity_day_idx on activity(day);
-`);
-}
-
 // Days are counted in Tehran time, so a café's late evening falls on the right day.
 const TEHRAN = 3.5 * 3600000;
 export const dayOf = (t = Date.now()) => Math.floor((t + TEHRAN) / 864e5);

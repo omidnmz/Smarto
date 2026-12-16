@@ -22,7 +22,32 @@ export async function smsUsed(wsId) {
 }
 export const quotaOf = (ws) => Number(ws.smsQuota) || SMS_QUOTA[ws.plan] || 0;
 
+// Kavenegar calls this address with each SMS a person sends to the line («ارسال به URL» in its
+// panel, with ?secret=… set to KAVENEGAR_INBOUND_SECRET). A reply of «لغو» or «۱۱» opts that
+// phone out of advertising from every business on the platform.
+const OPT_OUT = /لغو|^\s*(11|۱۱)\s*$|stop/i;
+async function inbound(req, reply) {
+  const secret = process.env.KAVENEGAR_INBOUND_SECRET;
+  const p = { ...(req.query || {}), ...(typeof req.body === 'object' && req.body ? req.body : {}) };
+  if (!secret || p.secret !== secret) return reply.code(404).send({ error: 'not_found' });
+  const phone = normalizePhone(String(p.from || ''));
+  if (phone && OPT_OUT.test(String(p.message || ''))) {
+    await q(`insert into sms_optout(phone, at, source) values ($1, $2, 'sms') on conflict (phone) do nothing`, [phone, Date.now()]);
+    req.log.info({ phone }, 'sms opt-out');
+  }
+  return { ok: true };
+}
+
 export function clubRoutes(app) {
+  // Kavenegar sends a plain form; parse it here so the rest of the API stays JSON only.
+  app.register(async (scope) => {
+    scope.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (_req, body, done) => {
+      done(null, Object.fromEntries(new URLSearchParams(body)));
+    });
+    scope.get('/api/sms/inbound', inbound);
+    scope.post('/api/sms/inbound', inbound);
+  });
+
   app.get('/api/sms/status', async (req) => {
     const wsId = String(req.query.ws || '');
     const a = await wsAccess({ user: req.user }, wsId);
@@ -46,6 +71,20 @@ export function clubRoutes(app) {
     const to = (Array.isArray(req.body?.to) ? req.body.to : []).map((x) => ({ phone: normalizePhone(x?.phone), name: String(x?.name || '').slice(0, 60) }))
       .filter((x) => x.phone && /^09\d{9}$/.test(x.phone) && !seen.has(x.phone) && seen.add(x.phone)).slice(0, MAX_TO);
     if (!to.length) throw new AccessError(400, 'no_recipients');
+    // Advertising never goes to a phone that opted out: by replying «لغو۱۱» to the line
+    // (sms_optout, all businesses) or as marked by this business on the customer (noPromo).
+    let skipped = 0;
+    if (req.body?.kind === 'promo') {
+      const phones = to.map((x) => x.phone);
+      const out = new Set((await q(`select phone from sms_optout where phone = any($1)
+        union select data->>'phone' from docs where parent=$2 and (data->>'noPromo')::boolean and data->>'phone' = any($1)`,
+      [phones, `workspaces/${wsId}/members`])).rows.map((r) => r.phone));
+      const keep = to.filter((x) => !out.has(x.phone));
+      skipped = to.length - keep.length;
+      to.length = 0;
+      to.push(...keep);
+      if (!to.length) throw new AccessError(400, 'all_opted_out');
+    }
     const left = quotaOf(a.ws) - await smsUsed(wsId);
     if (to.length > left) throw new AccessError(402, 'quota');
     // Advertising messages must carry the opt-out keyword by law.
@@ -77,6 +116,6 @@ export function clubRoutes(app) {
     }
     if (items.length) kick();
     bus.emit('change', parent);
-    return { ok: true, status, count: to.length };
+    return { ok: true, status, count: to.length, skipped };
   });
 }

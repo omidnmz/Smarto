@@ -33,7 +33,6 @@ before(async () => {
   db = await import('../server/db.js');
   queue = await import('../server/smsqueue.js');
   await db.migrate();
-  await queue.migrateSmsQueue();
 });
 after(async () => {
   fake?.close();
