@@ -68,7 +68,7 @@
           refresh(path);
           return () => { s.listeners.delete(l); if (!s.listeners.size) subs.delete(path); };
         },
-        async add(data) { const r = await call('POST', '/api/col', { path, data }); soon(path); return { id: r.id }; },
+        async add(data) { const r = await call('POST', '/api/col', { path, data }); soon(path); return { id: r.id, code: r.code }; },
       };
     },
     doc(path) {

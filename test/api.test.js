@@ -19,7 +19,7 @@ before(async () => {
   if (!DB) return;
   const c = new pg.Client({ connectionString: DB });
   await c.connect();
-  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity cascade');
+  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity, counters cascade');
   await c.end();
   srv = spawn(process.execPath, ['server/index.js'], {
     env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000', POW_BITS: '8' },
@@ -583,6 +583,82 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   assert.ok(s.id);
 });
 
+test('sales are priced and taken off the shelf on the server, and running numbers never repeat', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const till = new Client();
+  await owner.login('09127878780');
+  await till.login('09127878781');
+  const ws = `workspaces/${(await owner.add('workspaces', { name: 'مغازه فروش', type: 'retail' })).body.id}`;
+  await owner.add(`${ws}/people`, { name: 'صندوق', role: 'cashier', phone: '09127878781' });
+  await till.login('09127878781');
+  const pid = (await owner.add(`${ws}/products`, { name: 'شامپو', price: 50000, cost: 30000, stock: 10 })).body.id;
+  const stock = async () => (await owner.get(`${ws}/products`)).body.docs.find((d) => d.id === pid).data.stock;
+
+  // The price comes from the product list, not from the browser.
+  const s1 = await till.add(`${ws}/rsales`, { items: [{ pid, qty: 2, price: 1 }], amount: 2, method: 'نقد' });
+  assert.equal(s1.status, 200);
+  let sale = (await owner.get(`${ws}/rsales`)).body.docs.find((d) => d.id === s1.body.id).data;
+  assert.equal(sale.amount, 100000);
+  assert.equal(sale.items[0].price, 50000);
+  assert.equal(await stock(), 8);
+
+  // Two tills selling at once both count.
+  await Promise.all([1, 2, 3, 4].map(() => till.add(`${ws}/rsales`, { items: [{ pid, qty: 1 }], method: 'نقد' })));
+  assert.equal(await stock(), 4);
+
+  // Selling more than is on the shelf stops at zero, and deleting the sale gives back only what it took.
+  const big = await till.add(`${ws}/rsales`, { items: [{ pid, qty: 6 }], method: 'نقد' });
+  assert.equal(await stock(), 0);
+  assert.equal((await owner.call('DELETE', '/api/doc?path=' + encodeURIComponent(`${ws}/rsales/${big.body.id}`))).status, 200);
+  assert.equal(await stock(), 4);
+
+  // The amount of a recorded sale cannot be edited, and a sale with nothing in it is refused.
+  await owner.patch(`${ws}/rsales/${s1.body.id}`, { amount: 1, note: 'ok' });
+  sale = (await owner.get(`${ws}/rsales`)).body.docs.find((d) => d.id === s1.body.id).data;
+  assert.equal(sale.amount, 100000);
+  assert.equal(sale.note, 'ok');
+  assert.equal((await till.add(`${ws}/rsales`, { items: [], amount: 0, method: 'نقد' })).status, 400);
+  // A client cannot plant a record of stock taken.
+  const fake = await till.add(`${ws}/rsales`, { amount: 5000, method: 'نقد', stockOut: { [pid]: 50 } });
+  assert.equal((await owner.call('DELETE', '/api/doc?path=' + encodeURIComponent(`${ws}/rsales/${fake.body.id}`))).status, 200);
+  assert.equal(await stock(), 4);
+});
+
+test('online-shop orders give stock back when cancelled, and gold invoices are worked out on the server', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  await owner.login('09127878782');
+  const shop = `workspaces/${(await owner.add('workspaces', { name: 'شاپ', type: 'shop' })).body.id}`;
+  const pid = (await owner.add(`${shop}/products`, { name: 'کیف', price: 200000, stock: 5 })).body.id;
+  const stock = async () => (await owner.get(`${shop}/products`)).body.docs.find((d) => d.id === pid).data.stock;
+  const o = await owner.add(`${shop}/sorders`, { items: [{ pid, qty: 2 }], fee: 30000, status: 'جدید', customer: 'سارا' });
+  assert.equal(await stock(), 3);
+  const order = `${shop}/sorders/${o.body.id}`;
+  await owner.patch(order, { status: 'لغو' });
+  assert.equal(await stock(), 5);
+  await owner.patch(order, { status: 'لغو' });
+  assert.equal(await stock(), 5);
+  await owner.patch(order, { status: 'جدید' });
+  assert.equal(await stock(), 3);
+
+  const jeweler = new Client();
+  await jeweler.login('09127878783');
+  const gold = `workspaces/${(await jeweler.add('workspaces', { name: 'طلا', type: 'gold' })).body.id}`;
+  const gid = (await jeweler.add(`${gold}/products`, { name: 'النگو', weight: 10, karat: 750, stock: 1, buyRate: 4000000 })).body.id;
+  const g = await jeweler.add(`${gold}/gsales`, { kind: 'فروش', pid: gid, weight: 10, karat: 750, rate: 5000000, wage: 10, profit: 7, tax: 10, amount: 1, method: 'نقد' });
+  const inv = (await jeweler.get(`${gold}/gsales`)).body.docs.find((d) => d.id === g.body.id).data;
+  // 50,000,000 metal + 5,000,000 wage + 3,850,000 profit + 885,000 tax
+  assert.equal(inv.amount, 59735000);
+  assert.equal(inv.buyRate, 4000000);
+  assert.equal((await jeweler.get(`${gold}/products`)).body.docs[0].data.stock, 0);
+
+  // Repair receipts get the next number from the server, even when two are made at once.
+  const fixer = new Client();
+  await fixer.login('09127878784');
+  const rep = `workspaces/${(await fixer.add('workspaces', { name: 'تعمیر', type: 'repair' })).body.id}`;
+  const codes = (await Promise.all([1, 2, 3].map(() => fixer.add(`${rep}/jobs`, { code: '1001', customer: 'x' })))).map((r) => r.body.code);
+  assert.deepEqual(codes.sort(), ['1001', '1002', '1003']);
+});
+
 test('pilot numbers count sign-ups, first records and weekly use', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const admin = await adminClient();
   const owner = new Client();
@@ -760,16 +836,17 @@ test('every change is kept in the history, and deleted records come back', { ski
   await owner.add(`${ws}/people`, { name: 'فروشنده', role: 'seller', phone: '09126660002' });
   await cashier.login('09126660002');
   const s = await cashier.add(`${ws}/rsales`, { amount: 100, method: 'نقد' });
-  await cashier.patch(`${ws}/rsales/${s.body.id}`, { amount: 80 });
+  // What was sold is fixed once recorded (the server prices sales), so the change is to the note.
+  await cashier.patch(`${ws}/rsales/${s.body.id}`, { note: 'مشتری ثابت' });
   await owner.call('DELETE', `/api/doc?path=${ws}/rsales/${s.body.id}`);
   assert.equal((await owner.get(`${ws}/rsales`)).body.docs.length, 0);
 
   const h = (await owner.call('GET', `/api/history?ws=${wsId}&col=rsales`)).body.items;
   assert.deepEqual(h.map((x) => x.op), ['delete', 'update', 'add']);
-  assert.equal(h[1].before.amount, 100);
-  assert.equal(h[1].after.amount, 80);
+  assert.equal(h[1].before.note, undefined);
+  assert.equal(h[1].after.note, 'مشتری ثابت');
   assert.equal(h[1].byPhone, '09126660002');
-  assert.equal(h[0].before.amount, 80);
+  assert.equal(h[0].before.amount, 100);
   // Staff do not read the history or restore.
   assert.equal((await cashier.call('GET', `/api/history?ws=${wsId}`)).status, 403);
   assert.equal((await cashier.call('POST', '/api/history/restore', { ws: wsId, id: h[0].id })).status, 403);
@@ -778,7 +855,8 @@ test('every change is kept in the history, and deleted records come back', { ski
   const back = (await owner.get(`${ws}/rsales`)).body.docs;
   assert.equal(back.length, 1);
   assert.equal(back[0].id, s.body.id);
-  assert.equal(back[0].data.amount, 80);
+  assert.equal(back[0].data.amount, 100);
+  assert.equal(back[0].data.note, 'مشتری ثابت');
   assert.equal((await owner.call('POST', '/api/history/restore', { ws: wsId, id: h[0].id })).body.error, 'already_restored');
   // Strangers see nothing.
   assert.equal((await new Client().call('GET', `/api/history?ws=${wsId}`)).status, 404);

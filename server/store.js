@@ -5,6 +5,7 @@ import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, 
 import * as costs from './costs.js';
 import { filterRows, checkRecord } from './policy.js';
 import { touch, track } from './metrics.js';
+import * as sales from './sales.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
 export const bus = new EventEmitter();
@@ -22,7 +23,8 @@ const asObject = (d) => {
 // Workspace-level side effects (cost control) run around writes to workspace collections.
 async function hooked(ctx, p, op, data) {
   if (!p.col) return data;
-  return costs.beforeWrite(p, op, data, await wsAccess(ctx, p.wsId));
+  const a = await wsAccess(ctx, p.wsId);
+  return sales.beforeWrite(p, op, await costs.beforeWrite(p, op, data, a), a);
 }
 
 // Normalizes a person's phone and, if an account has proven that phone with a login code, links it.
@@ -110,6 +112,11 @@ async function hidePay(ctx, p, rows) {
 }
 
 export async function add(ctx, path, data) {
+  return (await addDoc(ctx, path, data)).id;
+}
+
+// Adds a doc and also gives back what was stored, for numbers the server handed out.
+export async function addDoc(ctx, path, data) {
   const p = parsePath(path, 'col');
   data = await cleanPerson(p, await checkWrite(ctx, p, 'add', asObject(data)));
   if (p.col) data = await checkRecord(await wsAccess(ctx, p.wsId), p, 'add', null, data);
@@ -118,11 +125,11 @@ export async function add(ctx, path, data) {
   await q('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`${path}/${id}`, path, id, data, now()]);
   await log(ctx, p, 'add', id, null, data);
   announce(path);
-  if (p.col) (await costs.afterAdd(p, data)).forEach(announce);
+  if (p.col) [...await costs.afterAdd(p, data), ...await sales.afterAdd(p, id, data)].forEach(announce);
   await logAdmin(ctx, 'add', `${path}/${id}`, data);
   if (p.top === 'workspaces' && p.segs.length === 1 && ctx.user && !isAdmin(ctx.user)) await track('ws_created', { uid: ctx.user.id, ws: id, props: { type: data.type || '' } });
   else await touch(ctx, p, 'add');
-  return id;
+  return { id, data };
 }
 
 export async function update(ctx, path, data, { replace = false } = {}) {
@@ -146,7 +153,7 @@ export async function update(ctx, path, data, { replace = false } = {}) {
   const w = await q(`${sql} returning data`, [path, parent, id, data, now()]);
   await log(ctx, p, before ? (replace ? 'set' : 'update') : 'add', id, before, w.rows[0]?.data || data);
   announce(parent);
-  if (p.col) (await costs.afterUpdate(p, data, await wsAccess(ctx, p.wsId))).forEach(announce);
+  if (p.col) [...await costs.afterUpdate(p, data, await wsAccess(ctx, p.wsId)), ...await sales.afterUpdate(p, data)].forEach(announce);
   await logAdmin(ctx, replace ? 'set' : 'update', path, data);
   await touch(ctx, p, 'update');
 }
@@ -170,7 +177,7 @@ export async function remove(ctx, path) {
   const r = await q('delete from docs where path=$1 returning data', [path]);
   if (r.rows[0]) await log(ctx, p, 'delete', p.segs[3], r.rows[0].data, null);
   announce(parent);
-  if (p.col && r.rows[0]) (await costs.afterRemove(p, r.rows[0].data)).forEach(announce);
+  if (p.col && r.rows[0]) [...await costs.afterRemove(p, r.rows[0].data), ...await sales.afterRemove(p, r.rows[0].data)].forEach(announce);
   await touch(ctx, p, 'delete');
 }
 
@@ -209,7 +216,7 @@ export async function restore(ctx, wsId, historyId) {
   await q('update history set restored_at=$2 where id=$1', [h.id, now()]);
   await log(ctx, p, 'restore', h.doc_id, null, data);
   announce(parent);
-  (await costs.afterAdd(pc, data)).forEach(announce);
+  [...await costs.afterAdd(pc, data), ...await sales.afterAdd(pc, h.doc_id, data)].forEach(announce);
 }
 
 // Links people the owner added by phone to the account that just proved that phone with a login code.

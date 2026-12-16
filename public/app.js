@@ -2841,7 +2841,7 @@ V.addEventListener('submit',async e=>{
     case 'menuitem':col='menu';data={name:v.name,price:+v.price||0,cat:v.cat||'سایر',available:true};break;
     case 'check':col='checks';data={party:v.party,amount:+v.amount||0,due:v.due,kind:v.kind,note:v.note,paid:false};break;
     case 'ledger':col='ledger';data={name:v.name,phone:v.phone,amount:(v.type==='pay'?-1:1)*(+v.amount||0),date:TODAY,note:v.note||(v.type==='pay'?'دریافت':'خرید نسیه'),by:me.id};msg=v.type==='pay'?'دریافت ثبت شد':'نسیه ثبت شد';break;
-    case 'job':{const n=state.jobs.reduce((a,j)=>Math.max(a,+j.code||0),1000)+1;col='jobs';data={code:String(n),date:TODAY,customer:v.customer,phone:v.phone,device:v.device,problem:v.problem,tech:v.tech,due:v.due,estimate:+v.estimate||0,deposit:+v.deposit||0,price:0,partsCost:0,status:'پذیرش‌شده',paid:false,note:'',by:me.id};msg='قبض شماره '+fmtN(n)+' ثبت شد';break}
+    case 'job':{const n=state.jobs.reduce((a,j)=>Math.max(a,+j.code||0),1000)+1;col='jobs';data={code:String(n),date:TODAY,customer:v.customer,phone:v.phone,device:v.device,problem:v.problem,tech:v.tech,due:v.due,estimate:+v.estimate||0,deposit:+v.deposit||0,price:0,partsCost:0,status:'پذیرش‌شده',paid:false,note:'',by:me.id};msg=r=>'قبض شماره '+fmtN((r&&r.code)||n)+' ثبت شد';break}
     case 'forder':{if(!db){toast('اتصال به سرور برقرار نیست');return}
       const items=Object.keys(ui.cart).filter(k=>ui.cart[k]>0).map(id=>{const m=state.menu.find(x=>x.id===id);return m?{mid:id,name:m.name,qty:ui.cart[id],price:+m.price||0}:null}).filter(Boolean);
       if(!items.length){toast('اول از منو انتخاب کن');return}
@@ -2854,19 +2854,17 @@ V.addEventListener('submit',async e=>{
       if(!amount){toast('مبلغ را بنویس');return}
       if(v.method==='نسیه'&&!v.customer){toast('برای نسیه نام مشتری را بنویس');return}
       const ok=await write(async()=>{await C('rsales').add({date:TODAY,time:nowTime(),items,amount,method:v.method,customer:v.customer||'',by:me.id,createdAt:now});
-        if(v.method==='نسیه')await C('ledger').add({name:v.customer,phone:'',amount,date:TODAY,note:'خرید نسیه',by:me.id,createdAt:now});
-        for(const i of items){const p=state.products.find(x=>x.id===i.pid);if(p)await D('products/'+p.id).update({stock:Math.max(0,(+p.stock||0)-i.qty),updatedAt:now})}},'فروش ثبت شد');
+        if(v.method==='نسیه')await C('ledger').add({name:v.customer,phone:'',amount,date:TODAY,note:'خرید نسیه',by:me.id,createdAt:now})},'فروش ثبت شد');
       if(ok){ui.cart={};resetForm(f);render()}return}
     case 'sorder':{
       if(!db){toast('اتصال به سرور برقرار نیست');return}
       const items=[1,2,3].map(n=>{const p=state.products.find(x=>x.id===v['p'+n]);return p?{pid:p.id,name:p.name,qty:Math.max(1,+toEn(v['q'+n])||1),price:+p.price||0}:null}).filter(Boolean);
       if(!items.length){toast('حداقل یک محصول انتخاب کن');return}
       const fee=+v.fee||0;
-      const ok=await write(async()=>{await C('sorders').add({date:TODAY,customer:v.customer,phone:v.phone,city:v.city,channel:v.channel,items,ship:v.ship,fee,status:v.status||'جدید',tracking:'',by:me.id,createdAt:now});
-        for(const i of items){const p=state.products.find(x=>x.id===i.pid);if(p)await D('products/'+p.id).update({stock:Math.max(0,(+p.stock||0)-i.qty),updatedAt:now})}},'سفارش ثبت شد');
+      const ok=await write(()=>C('sorders').add({date:TODAY,customer:v.customer,phone:v.phone,city:v.city,channel:v.channel,items,ship:v.ship,fee,status:v.status||'جدید',tracking:'',by:me.id,createdAt:now}),'سفارش ثبت شد');
       if(ok)resetForm(f);return}
     case 'car':{const n=state.cars.reduce((a,c)=>Math.max(a,+c.code||0),100)+1;const partners=[1,2].map(k=>({id:v['p'+k],share:+v['s'+k]||0})).filter(x=>x.id&&x.share);
-      col='cars';data={code:String(n),make:v.make,model:v.model,year:+toEn(v.year)||0,km:+v.km||0,color:v.color,body:v.body,own:v.own,buyPrice:+v.buyPrice||0,price:+v.price||0,consignor:v.consignor||'',consignorPhone:v.consignorPhone||'',plate:v.plate||'',partners,expenses:[],note:v.note||'',status:'موجود',date:TODAY,by:me.id};msg='ماشین '+fmtN(n)+' ثبت شد';break}
+      col='cars';data={code:String(n),make:v.make,model:v.model,year:+toEn(v.year)||0,km:+v.km||0,color:v.color,body:v.body,own:v.own,buyPrice:+v.buyPrice||0,price:+v.price||0,consignor:v.consignor||'',consignorPhone:v.consignorPhone||'',plate:v.plate||'',partners,expenses:[],note:v.note||'',status:'موجود',date:TODAY,by:me.id};msg=r=>'ماشین '+fmtN((r&&r.code)||n)+' ثبت شد';break}
     case 'lead':col='clients';data={name:v.name,phone:v.phone,want:v.want,budget:+v.budget||0,yearMin:+toEn(v.yearMin)||0,agent:v.agent||me.id,note:v.note,status:'فعال',date:TODAY,by:me.id};msg='مشتری ثبت شد';break;
     case 'cvisit':{const c=state.cars.find(x=>x.id===v.car);if(!c){toast('ماشین را انتخاب کن');return}col='visits';data={date:v.date||TODAY,time:v.time,car:c.id,carTitle:fmtN(c.code)+' · '+carTitle(c),client:v.client,agent:me.id,note:v.note,result:'برنامه‌ریزی‌شده',by:me.id};msg='ثبت شد';break}
     case 'cdeal':{if(!db){toast('اتصال به سرور برقرار نیست');return}
@@ -2890,8 +2888,7 @@ V.addEventListener('submit',async e=>{
       if(v.method==='نسیه'&&!v.customer){toast('برای نسیه نام مشتری را بنویس');return}
       const p=state.products.find(x=>x.id===v.pid);
       const ok=await write(async()=>{await C('gsales').add({kind:'فروش',date:TODAY,time:nowTime(),pid:p?p.id:'',name:v.name||(p&&p.name)||'',weight:toNum(v.weight),karat:+v.karat||750,rate:+v.rate||0,wage:toNum(v.wage),profit:toNum(v.profit),tax:toNum(v.tax),wageAmt:c.wageAmt,profitAmt:c.profitAmt,taxAmt:c.taxAmt,amount:c.amount,method:v.method,customer:v.customer||'',by:me.id,createdAt:now,...(p&&+p.buyRate?{buyRate:+p.buyRate,...(p.buyWage!==undefined?{buyWage:+p.buyWage}:{})}:{})});
-        if(v.method==='نسیه')await C('ledger').add({name:v.customer,phone:'',amount:c.amount,date:TODAY,note:'خرید طلا',by:me.id,createdAt:now});
-        if(p)await D('products/'+p.id).update({stock:Math.max(0,(+p.stock||0)-1),updatedAt:now})},'فاکتور '+fmtN(c.amount)+' تومان ثبت شد');
+        if(v.method==='نسیه')await C('ledger').add({name:v.customer,phone:'',amount:c.amount,date:TODAY,note:'خرید طلا',by:me.id,createdAt:now})},'فاکتور '+fmtN(c.amount)+' تومان ثبت شد');
       if(ok){resetForm(f);render()}return}
     case 'gbuy':{const w=toNum(v.weight);col='gsales';data={kind:'خرید',date:TODAY,time:nowTime(),name:'طلای کهنه',weight:w,karat:+v.karat||750,rate:+v.rate||0,amount:Math.round(w*(+v.rate||0)*((+v.karat||750)/750)/1000)*1000,customer:v.customer||'',note:v.note||'',by:me.id};if(!data.amount){toast('وزن و نرخ را بنویس');return}msg='خرید '+fmtG(w)+' گرم ثبت شد';break}
     case 'unit':{const no=toEn(v.no);if(state.units.some(u=>toEn(u.no)===no)){toast('این شماره واحد قبلاً ثبت شده');return}
@@ -2903,7 +2900,7 @@ V.addEventListener('submit',async e=>{
       if(sms){const to=[...new Map(state.units.map(u=>payer(u)).filter(p=>normPh(p.phone)).map(p=>[normPh(p.phone),{phone:normPh(p.phone),name:p.name}])).values()];
         try{const r=await smarto.sms.send({ws:ws.id,to,text:v.title+'\n'+v.text,kind:'service',segment:'اطلاعیه'});toast('اطلاعیه برای '+fmtN(r.count||to.length)+' نفر پیامک شد')}catch(e){toast(e.code==='quota'?'سهمیه پیامک این ماه تمام شده':'پیامک فرستاده نشد')}}
       return}
-    case 'listing':{const n=state.listings.reduce((a,l)=>Math.max(a,+l.code||0),100)+1;col='listings';data={code:String(n),deal:v.deal,kind:v.kind,region:v.region,area:+v.area||0,rooms:+v.rooms||0,price:+v.price||0,deposit:+v.deposit||0,rent:+v.rent||0,owner:v.owner,ownerPhone:v.ownerPhone,agent:v.agent||me.id,note:v.note,status:'فعال',date:TODAY,by:me.id};msg='فایل '+fmtN(n)+' ثبت شد';break}
+    case 'listing':{const n=state.listings.reduce((a,l)=>Math.max(a,+l.code||0),100)+1;col='listings';data={code:String(n),deal:v.deal,kind:v.kind,region:v.region,area:+v.area||0,rooms:+v.rooms||0,price:+v.price||0,deposit:+v.deposit||0,rent:+v.rent||0,owner:v.owner,ownerPhone:v.ownerPhone,agent:v.agent||me.id,note:v.note,status:'فعال',date:TODAY,by:me.id};msg=r=>'فایل '+fmtN((r&&r.code)||n)+' ثبت شد';break}
     case 'buyer':col='clients';data={name:v.name,phone:v.phone,want:v.want,kind:v.kind,region:v.region,budget:+v.budget||0,deposit:+v.deposit||0,rent:+v.rent||0,agent:v.agent||me.id,note:v.note,status:'فعال',date:TODAY,by:me.id};msg='مشتری ثبت شد';break;
     case 'visit':{const l=state.listings.find(x=>x.id===v.listing);if(!l){toast('فایل را انتخاب کن');return}col='visits';data={date:v.date||TODAY,time:v.time,listing:l.id,listingTitle:fmtN(l.code)+' · '+lTitle(l),client:v.client,agent:v.agent||me.id,note:v.note,result:'برنامه‌ریزی‌شده',by:me.id};msg='بازدید ثبت شد';break}
     case 'deal':{if(!db){toast('اتصال به سرور برقرار نیست');return}
@@ -2929,7 +2926,7 @@ V.addEventListener('submit',async e=>{
 });
 async function write(fn,msg){
   if(!db){toast('اتصال به سرور برقرار نیست');return false}
-  try{await fn();toast(msg);return true}catch(err){toast(err&&err.code==='preview'?'در حالت نمایش از نگاه همکار چیزی ثبت نمی‌شود':err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.data&&err.data.error==='multi_needs_pro'?'برای پنل دوم، یکی از پنل‌هایت باید Pro یا VIP باشد':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
+  try{const r=await fn();toast(typeof msg==='function'?msg(r):msg);return true}catch(err){toast(err&&err.code==='preview'?'در حالت نمایش از نگاه همکار چیزی ثبت نمی‌شود':err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.data&&err.data.error==='multi_needs_pro'?'برای پنل دوم، یکی از پنل‌هایت باید Pro یا VIP باشد':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
 }
 
 // ---------- boot ----------

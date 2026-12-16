@@ -5,6 +5,7 @@ import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import fstatic from '@fastify/static';
 import { migrate } from './db.js';
+import { migrateSales } from './sales.js';
 import { seedSamples } from './seed.js';
 import { authRoutes, currentUser } from './auth.js';
 import { AccessError } from './access.js';
@@ -78,7 +79,12 @@ app.addHook('onRequest', async (req, reply) => {
 const ctxOf = (req) => ({ user: req.user });
 
 app.get('/api/col', async (req) => ({ docs: await store.list(ctxOf(req), String(req.query.path || '')) }));
-app.post('/api/col', async (req) => ({ id: await store.add(ctxOf(req), String(req.body?.path || ''), req.body?.data) }));
+app.post('/api/col', async (req) => {
+  const { id, data } = await store.addDoc(ctxOf(req), String(req.body?.path || ''), req.body?.data);
+  // Running numbers the server handed out (receipt, car, property or file number).
+  const code = data.code ?? data.fileNo;
+  return code ? { id, code } : { id };
+});
 app.patch('/api/doc', async (req) => { await store.update(ctxOf(req), String(req.body?.path || ''), req.body?.data); return { ok: true }; });
 app.put('/api/doc', async (req) => { await store.update(ctxOf(req), String(req.body?.path || ''), req.body?.data, { replace: true }); return { ok: true }; });
 app.get('/api/history', async (req) => ({ items: await store.history(ctxOf(req), String(req.query.ws || ''), { before: req.query.before, col: req.query.col }) }));
@@ -108,6 +114,7 @@ app.setNotFoundHandler((req, reply) => {
 
 await migrate();
 await migrateMetrics();
+await migrateSales();
 if (process.env.SEED_SAMPLES !== 'false') {
   // Samples are reloaded on every start so their dates stay current; only the admin can change them anyway.
   const added = await seedSamples({ reset: true, log: app.log });

@@ -3,6 +3,7 @@ import { q } from './db.js';
 import { AccessError } from './access.js';
 import { isPaid } from './costs.js';
 import * as costs from './costs.js';
+import * as sales from './sales.js';
 import { isExpired } from './subscription.js';
 import { newId, normalizePhone } from './ids.js';
 import { bus } from './store.js';
@@ -195,10 +196,14 @@ export function publicRoutes(app) {
       const oid = await insert(id, 'forders', data);
       (await costs.afterAdd({ ...p, segs: [...p.segs, oid] }, data)).forEach((x) => bus.emit('change', x));
     } else {
-      await insert(id, 'sorders', {
-        ...base, items: lines.map((l) => ({ pid: l.it.id, name: l.it.name, price: l.it.price, qty: l.qty })),
+      // Priced and taken off the shelf the same way as an order entered in the panel.
+      const p = { segs: ['workspaces', id, 'sorders'], top: 'workspaces', wsId: id, col: 'sorders' };
+      const data = await sales.beforeWrite(p, 'add', {
+        ...base, items: lines.map((l) => ({ pid: l.it.id, qty: l.qty })),
         channel: 'سایت', status: 'جدید', fee: 0, address, ship: delivery ? 'پیک' : 'حضوری', note,
-      });
+      }, { ws });
+      const oid = await insert(id, 'sorders', data);
+      (await sales.afterAdd(p, oid, data)).forEach((x) => bus.emit('change', x));
     }
     return { ok: true, total: lines.reduce((a, l) => a + l.it.price * l.qty, 0) };
   });
