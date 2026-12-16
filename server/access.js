@@ -25,7 +25,17 @@ const PEOPLE_EDITORS = ['owner', 'gm'];
 
 const adminPhones = () => String(process.env.ADMIN_PHONES || process.env.ADMIN_PHONE || '')
   .split(',').map((s) => s.trim()).filter(Boolean);
-export const isAdmin = (user) => !!user && adminPhones().includes(user.phone);
+export const isAdminPhone = (phone) => !!phone && adminPhones().includes(phone);
+// The admin phone has admin powers only once its session passed the two-step check, when the
+// account has turned that check on (adminOk is set by currentUser for the signed-in user).
+export const isAdmin = (user) => !!user && isAdminPhone(user.phone) && user.adminOk !== false;
+
+// Records what the platform admin did. Never fails the action it records.
+export async function adminLog(user, action, target = '', detail = null) {
+  try {
+    await q('insert into admin_log(at,uid,action,target,detail) values($1,$2,$3,$4,$5)', [Date.now(), user?.id || '', action, String(target), detail]);
+  } catch {}
+}
 
 export class AccessError extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code; }
@@ -64,9 +74,14 @@ export async function wsAccess(ctx, wsId) {
   if (ctx.wsCache.has(wsId)) return ctx.wsCache.get(wsId);
   const ws = await loadWs(wsId);
   let a = { read: false, write: false, role: null, owner: false, ws };
-  if (ws) {
+  // A deleted business is gone for everyone but the platform admin, who can bring it back.
+  if (ws?.deletedAt && !isAdmin(ctx.user)) a.ws = null;
+  else if (ws) {
     if (isAdmin(ctx.user)) a = { read: true, write: true, role: 'owner', owner: true, ws };
-    else if (ctx.user && ws.ownerUid === ctx.user.id) a = { read: true, write: true, role: 'owner', owner: true, ws };
+    else if (ctx.user && ws.ownerUid === ctx.user.id) {
+      const r = await q(`select id from docs where parent=$1 and data->>'uid'=$2 limit 1`, [`workspaces/${wsId}/people`, ctx.user.id]);
+      a = { read: true, write: true, role: 'owner', owner: true, ws, personId: r.rows[0]?.id || null };
+    }
     else {
       if (ctx.user) {
         const r = await q(
@@ -122,7 +137,7 @@ export async function checkWrite(ctx, p, op, data) {
       if (admin) return data;
       const owned = await assertCanAddPanel(ctx.user);
       // Only the platform admin chooses a panel's plan, its dates and its paid period.
-      const { example, order, legacy, plan, smsQuota, paidUntil, createdAt, ...rest } = data || {};
+      const { example, order, legacy, plan, smsQuota, paidUntil, createdAt, deletedAt, deletedBy, ...rest } = data || {};
       return { ...rest, ownerUid: ctx.user.id, ...(await trialStart(ctx.user, owned)) };
     }
     const a = await wsAccess(ctx, p.wsId);
@@ -131,7 +146,7 @@ export async function checkWrite(ctx, p, op, data) {
     if (data && 'page' in data) data = { ...data, page: await cleanPage(data.page, p.wsId, a.ws.page, admin) };
     if (!admin && data) {
       // The free month counts from createdAt, and the panel's type decides its collections.
-      const { example, order, legacy, ownerUid, plan, smsQuota, paidUntil, createdAt, type, ...rest } = data;
+      const { example, order, legacy, ownerUid, plan, smsQuota, paidUntil, createdAt, type, deletedAt, deletedBy, ...rest } = data;
       return rest;
     }
     return data;
@@ -152,6 +167,16 @@ export async function checkWrite(ctx, p, op, data) {
       }
     }
   }
+  // Who recorded something is the signed-in person, never a name the browser picked.
+  if (data && !admin && p.col !== 'people') {
+    if (op === 'add' && a.personId) {
+      if ('by' in data) data = { ...data, by: a.personId };
+      if (p.col === 'tasks' && 'from' in data) data = { ...data, from: a.personId };
+    } else if (op === 'update' && 'by' in data) {
+      const { by, ...rest } = data;
+      data = rest;
+    }
+  }
   return data;
 }
 
@@ -161,7 +186,8 @@ export async function checkWrite(ctx, p, op, data) {
 // Returns how many panels the user owns now.
 export async function assertCanAddPanel(user) {
   const r = await q(
-    `select data from docs where parent='workspaces' and data->>'ownerUid'=$1 and coalesce(data->>'example','false')<>'true'`,
+    `select data from docs where parent='workspaces' and data->>'ownerUid'=$1 and coalesce(data->>'example','false')<>'true'
+     and data->>'deletedAt' is null`,
     [user.id],
   );
   if (!r.rows.length) return 0;
@@ -190,7 +216,7 @@ export async function workspaceFilter(ctx) {
   if (isAdmin(ctx.user)) return { sql: 'true', params: [] };
   if (!ctx.user) return { sql: `(data->>'example')='true'`, params: [] };
   return {
-    sql: `((data->>'example')='true' or data->>'ownerUid'=$U or id in (
+    sql: `data->>'deletedAt' is null and ((data->>'example')='true' or data->>'ownerUid'=$U or id in (
       select split_part(parent,'/',2) from docs where parent like 'workspaces/%/people' and data->>'uid'=$U))`,
     params: [ctx.user.id],
   };

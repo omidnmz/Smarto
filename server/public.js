@@ -1,7 +1,9 @@
+import { needPow } from './pow.js';
 import { q } from './db.js';
 import { AccessError } from './access.js';
 import { isPaid } from './costs.js';
 import * as costs from './costs.js';
+import * as sales from './sales.js';
 import { isExpired } from './subscription.js';
 import { newId, normalizePhone } from './ids.js';
 import { bus } from './store.js';
@@ -55,7 +57,7 @@ async function findWs(key, host) {
     r = await q(`select id, data from docs where parent='workspaces' and (data->'page'->>'slug'=$1 or id=$1) limit 1`, [key]);
   }
   const row = r.rows[0];
-  if (!row || !row.data.page?.on) throw new AccessError(404, 'not_found');
+  if (!row || !row.data.page?.on || row.data.deletedAt) throw new AccessError(404, 'not_found');
   return { id: row.id, ws: row.data };
 }
 
@@ -113,7 +115,7 @@ function writable(ws) {
 }
 
 export function publicRoutes(app) {
-  const limited = { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } };
+  const limited = { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } }, ...needPow };
 
   app.get('/api/public/:key', async (req) => {
     const { id, ws } = await findWs(String(req.params.key), req.headers.host);
@@ -194,10 +196,14 @@ export function publicRoutes(app) {
       const oid = await insert(id, 'forders', data);
       (await costs.afterAdd({ ...p, segs: [...p.segs, oid] }, data)).forEach((x) => bus.emit('change', x));
     } else {
-      await insert(id, 'sorders', {
-        ...base, items: lines.map((l) => ({ pid: l.it.id, name: l.it.name, price: l.it.price, qty: l.qty })),
+      // Priced and taken off the shelf the same way as an order entered in the panel.
+      const p = { segs: ['workspaces', id, 'sorders'], top: 'workspaces', wsId: id, col: 'sorders' };
+      const data = await sales.beforeWrite(p, 'add', {
+        ...base, items: lines.map((l) => ({ pid: l.it.id, qty: l.qty })),
         channel: 'سایت', status: 'جدید', fee: 0, address, ship: delivery ? 'پیک' : 'حضوری', note,
-      });
+      }, { ws });
+      const oid = await insert(id, 'sorders', data);
+      (await sales.afterAdd(p, oid, data)).forEach((x) => bus.emit('change', x));
     }
     return { ok: true, total: lines.reduce((a, l) => a + l.it.price * l.qty, 0) };
   });

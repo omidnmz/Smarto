@@ -181,6 +181,8 @@ const pname=id=>{const p=person(id);return p?p.name:'—'};
 const saleAmt=s=>(+s.qty||0)*(+s.price||0);
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,1800)}
 const empty=t=>`<div class="empty">${t}</div>`;
+// Opens a printable receipt with a link that can be sent to the customer.
+const rcptBtn=(col,id,label='رسید')=>`<button class="lnk" data-receipt="${col}/${id}">${label}</button>`;
 // Mirrors server/policy.js: only managers delete records that carry money; others cancel instead.
 const MONEY_COLS=new Set(['sales','orders','payments','sorders','forders','rsales','gsales','ledger','checks','cdeals','deals','plans','dues','costs','purchases','salaries','jobs','appointments','products','menu','inventory','parts','services','cars','listings','units','members']);
 const DELETERS={dues:['owner','gm','accountant'],costs:['owner','gm','manager','accountant'],salaries:['owner','gm']};
@@ -462,6 +464,17 @@ function apptRow(a,mode){
   </li>`;
 }
 
+const clientByPhone=ph=>{const n=normPh(ph);return n?state.clients.find(c=>normPh(c.phone)===n):null};
+// Fills the other half of the new-appointment form when a known client's phone or name is typed.
+function apptLookup(id){
+  const ph=document.getElementById('ap-phone'), nm=document.getElementById('ap-client'), hint=document.getElementById('ap-hint');if(!ph||!nm||!hint)return;
+  const c=id==='ap-phone'?clientByPhone(ph.value):state.clients.find(x=>x.name===nm.value.trim());
+  if(c&&id==='ap-phone'){nm.value=c.name}
+  if(c&&id==='ap-client'&&!ph.value&&c.phone){ph.value=c.phone}
+  const n=c?state.appointments.filter(a=>a.clientId===c.id&&a.status==='انجام‌شده').length:0;
+  const last=c?state.appointments.filter(a=>a.clientId===c.id&&a.date<=TODAY).map(a=>a.date).sort().pop():'';
+  hint.textContent=c?`${L('client')} قبلی: ${c.name}${n?' · '+fmtN(n)+' مراجعه':''}${last?' · آخرین بار '+jd(last):''}`:'';
+}
 function scrAppts(){
   const d=ui.day||TODAY, st=staffList();
   let rows=state.appointments.filter(a=>a.date===d);
@@ -474,12 +487,14 @@ function scrAppts(){
   return `
   <details class="add"><summary>نوبت جدید</summary><form class="f" data-form="appt">
     <label class="full">${L('client')}<input id="ap-client" name="client" required list="clientList" placeholder="نام ${L('client')} (جدید یا از لیست)"></label>
-    <label>تلفن<input id="ap-phone" name="phone" inputmode="tel" placeholder="برای ${L('client')} جدید"></label>
+    <label>تلفن<input id="ap-phone" name="phone" inputmode="tel" placeholder="۰۹…"></label>
+    <p class="small muted full" id="ap-hint" style="margin:0"></p>
     <label>خدمت<select id="ap-service" name="service" required><option value="">انتخاب</option>${svcs.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select></label>
     <label>${L('staff')}<select id="ap-staff" name="staff">${st.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></label>
     <label>مبلغ (تومان)<input id="ap-price" name="price" type="number" min="0" step="10000"></label>
     <label>تاریخ<input type="date" id="ap-date" name="date" value="${d}" required></label>
     <label>ساعت<input type="time" id="ap-time" name="time" value="10:00" required></label>
+    ${ui.apptClash?`<p class="small full" style="margin:0;color:var(--bad)">این ${L('staff')} ساعت ${esc(ui.apptClash.time||'')}${ui.apptClash.client?' با '+esc(ui.apptClash.client):''} نوبت دارد. ساعت یا ${L('staff')} را عوض کن، یا اگر عمداً هم‌زمان است تیک بزن.</p><label class="full" style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="force" id="ap-force"> با وجود تداخل ثبت شود</label>`:''}
     <button class="btn full">ثبت نوبت</button></form>
     <datalist id="clientList">${state.clients.map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist></details>
   ${dayNav()}
@@ -776,7 +791,7 @@ function scrPos(){
     ${open.length?`<ul class="list">${open.map(o=>`<li><div class="grow"><div class="t">${esc(o.kind)}${o.table?' · '+esc(o.table):''} <span class="small muted">${esc(o.time||'')}</span></div><div class="m">${esc(itemsTxt(o))}${o.note?' · '+esc(o.note):''}</div>
       <div class="row" style="justify-content:flex-start;gap:6px;margin-top:4px">${o.status==='آماده'?`<button class="btn" style="padding:4px 10px;font-size:.8rem" data-fstatus="${o.id}|تحویل‌شده">تحویل شد</button>`:''}
       <select class="inline" data-set="forders/${o.id}" data-field="pay" aria-label="روش پرداخت">${opts([['','پرداخت‌نشده'],...PAY_M.map(x=>[x,x]),['نسیه','نسیه']],o.paid||o.pay==='نسیه'?o.pay:'')}</select>${o.customer?`<span class="small muted">${esc(o.customer)}</span>`:''}</div></div>
-      <div style="display:grid;justify-items:end;gap:4px"><span class="num">${fmtN(itemsTotal(o))}</span>${fPill(o)}${o.paid?'<span class="pill p-ok">پرداخت شد</span>':''}${canDel('forders')?delBtn('forders',o.id,'لغو'):!o.paid&&fValid(o)?`<button class="lnk del ${armed==='fc/'+o.id?'armed':''}" data-fcancel="${o.id}">${armed==='fc/'+o.id?'لغو شود؟':'لغو'}</button>`:''}</div></li>`).join('')}</ul>`:empty('سفارش بازی نیست.')}</section>`;
+      <div style="display:grid;justify-items:end;gap:4px"><span class="num">${fmtN(itemsTotal(o))}</span>${fPill(o)}${o.paid?'<span class="pill p-ok">پرداخت شد</span>':''}${rcptBtn('forders',o.id)}${canDel('forders')?delBtn('forders',o.id,'لغو'):!o.paid&&fValid(o)?`<button class="lnk del ${armed==='fc/'+o.id?'armed':''}" data-fcancel="${o.id}">${armed==='fc/'+o.id?'لغو شود؟':'لغو'}</button>`:''}</div></li>`).join('')}</ul>`:empty('سفارش بازی نیست.')}</section>`;
 }
 function scrKitchen(){
   const q=state.forders.filter(o=>o.date===TODAY&&(o.status==='ثبت‌شده'||o.status==='در حال آماده‌سازی')).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
@@ -995,7 +1010,7 @@ function jobLi(j,mode){
       ${mode==='desk'?`<label class="small muted" style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="chk" style="width:18px;height:18px;margin:0" data-paid="jobs/${j.id}" ${j.paid?'checked':''}>تسویه شد</label>`:''}
     </div>
     ${mode==='tech'?`<input class="inline" style="width:100%;margin-top:4px" placeholder="یادداشت تعمیر (مثلاً قطعه تعویض‌شده)" value="${esc(j.note||'')}" data-set="jobs/${j.id}" data-field="note">`:j.note?`<div class="m">یادداشت: ${esc(j.note)}</div>`:''}</div>
-    <div style="display:grid;justify-items:end;gap:4px">${jPill(j)}${j.estimate&&!j.price?`<span class="small muted">برآورد ${fmtT(j.estimate)}</span>`:''}${+j.deposit?`<span class="small muted">بیعانه ${fmtT(j.deposit)}</span>`:''}${mode==='desk'?delBtn('jobs',j.id):''}</div></li>`;
+    <div style="display:grid;justify-items:end;gap:4px">${jPill(j)}${j.estimate&&!j.price?`<span class="small muted">برآورد ${fmtT(j.estimate)}</span>`:''}${+j.deposit?`<span class="small muted">بیعانه ${fmtT(j.deposit)}</span>`:''}${mode==='desk'?rcptBtn('jobs',j.id,'قبض')+delBtn('jobs',j.id):''}</div></li>`;
 }
 function scrJobs(){
   const st=ui.jst||'باز', q=(ui.q||'').trim();
@@ -1071,7 +1086,7 @@ function scrRSell(){
       <button class="btn full">ثبت فروش</button>
       ${cb.rows.length?'<button type="button" class="lnk full" data-cartclear="1">خالی کردن</button>':''}</form></section>
   <section class="card"><div class="row"><h3>فروش امروز</h3><span class="num t">${fmtN(today.reduce((a,s)=>a+(+s.amount||0),0))}</span></div>
-    ${today.length?`<p class="small muted" style="margin:0">${Object.entries(byM).map(([k,v])=>esc(k)+': '+fmtN(v.a)).join(' · ')}</p><ul class="list">${today.slice(0,30).map(s=>`<li><div class="grow"><div class="t num">${fmtN(s.amount)}</div><div class="m">${esc(s.time||'')} · ${esc(s.method)}${s.customer?' · '+esc(s.customer):''}${s.items&&s.items.length?' · '+esc(itemsTxt(s)):''}</div></div>${delBtn('rsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فروشی ثبت نشده است.')}</section>`;
+    ${today.length?`<p class="small muted" style="margin:0">${Object.entries(byM).map(([k,v])=>esc(k)+': '+fmtN(v.a)).join(' · ')}</p><ul class="list">${today.slice(0,30).map(s=>`<li><div class="grow"><div class="t num">${fmtN(s.amount)}</div><div class="m">${esc(s.time||'')} · ${esc(s.method)}${s.customer?' · '+esc(s.customer):''}${s.items&&s.items.length?' · '+esc(itemsTxt(s)):''}</div></div>${rcptBtn('rsales',s.id)}${delBtn('rsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فروشی ثبت نشده است.')}</section>`;
 }
 function scrNasieh(){
   const q=(ui.q||'').trim();
@@ -1171,7 +1186,7 @@ function scrGSell(){
     <label class="full">توضیح<input id="gb-note" name="note" placeholder="مثلاً النگو شکسته"></label>
     <button class="btn full">ثبت خرید</button></form></details>
   <section class="card"><div class="row"><h3>امروز</h3><span class="num t">${fmtN(today.filter(s=>s.kind!=='خرید').reduce((a,s)=>a+(+s.amount||0),0))}</span></div>
-    ${today.length?`<ul class="list">${today.map(s=>`<li><div class="grow"><div class="t">${s.kind==='خرید'?'<span class="pill p-warn">خرید</span> ':''}${esc(s.name||'طلای کهنه')} · ${fmtG(s.weight)} گرم ${esc(karatLbl(s.karat))}</div><div class="m">${esc(s.time||'')}${s.method?' · '+esc(s.method):''}${s.customer?' · '+esc(s.customer):''}</div></div><span class="num">${fmtN(s.amount)}</span>${delBtn('gsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فاکتوری ثبت نشده است.')}</section>`;
+    ${today.length?`<ul class="list">${today.map(s=>`<li><div class="grow"><div class="t">${s.kind==='خرید'?'<span class="pill p-warn">خرید</span> ':''}${esc(s.name||'طلای کهنه')} · ${fmtG(s.weight)} گرم ${esc(karatLbl(s.karat))}</div><div class="m">${esc(s.time||'')}${s.method?' · '+esc(s.method):''}${s.customer?' · '+esc(s.customer):''}</div></div><span class="num">${fmtN(s.amount)}</span>${rcptBtn('gsales',s.id,s.kind==='خرید'?'رسید':'فاکتور')}${delBtn('gsales',s.id)}</li>`).join('')}</ul>`:empty('امروز هنوز فاکتوری ثبت نشده است.')}</section>`;
 }
 function goldSumHtml(v){
   v=v||{weight:0,karat:750,rate:goldRate(),wage:15,profit:7,tax:10};
@@ -1387,7 +1402,7 @@ function scrPlans(){
       <div class="row small"><span class="muted">${fmtN(done)} از ${fmtN(items.length)} درمان انجام شد</span><span>پرداخت ${fmtT(paid)} از ${fmtT(tot)}${d?` · <b style="color:var(--bad)">مانده ${fmtT(d)}</b>`:''}</span></div>
       ${d&&me.role!=='staff'?`<div class="row" style="justify-content:flex-start;gap:6px"><input class="inline" id="pay-${p.id}" type="number" min="0" step="100000" placeholder="مبلغ قسط" style="flex:1"><button class="chip" data-planpay="${p.id}">ثبت پرداخت</button></div>`:''}
       ${p.note?`<div class="m">${esc(p.note)}</div>`:''}
-      ${['owner','gm'].includes(me.role)?`<div class="row" style="justify-content:flex-end">${delBtn('plans',p.id)}</div>`:''}</section>`}).join(''):empty('طرح درمانی با این شرایط نیست.')}`;
+      <div class="row" style="justify-content:flex-end;gap:8px">${rcptBtn('plans',p.id,'صورت‌حساب بیمار')}${['owner','gm'].includes(me.role)?delBtn('plans',p.id):''}</div></section>`}).join(''):empty('طرح درمانی با این شرایط نیست.')}`;
 }
 
 // ---------- car dealership ----------
@@ -1613,9 +1628,12 @@ function scrGProfit(){
 }
 
 // ---------- platform admin panel ----------
-let adm=null, admBusy=false;
+let adm=null, admBusy=false, admMet=null, admMetBusy=false;
 let admInv=null, admInvBusy=false;
 async function loadAdmInv(){if(!amOwner||admInvBusy)return;admInvBusy=true;try{admInv=(await smarto.admin.invites()).invites}catch(e){toast('کدها خوانده نشدند')}admInvBusy=false;if(uiView==='admin'&&!ws)render()}
+let admLog=null, admLogBusy=false;
+async function loadAdmLog(){if(!amOwner||admLogBusy)return;admLogBusy=true;try{admLog=(await smarto.admin.log()).items}catch(e){toast('گزارش خوانده نشد');admLog=[]}admLogBusy=false;if(uiView==='admin'&&!ws)render()}
+async function loadMetrics(){if(admMetBusy)return;admMetBusy=true;try{admMet=await smarto.admin.metrics(ui.admDays||30)}catch(e){toast('آمار خوانده نشد')}admMetBusy=false;if(uiView==='admin'&&!ws)render()}
 async function loadAdmin(){if(!amOwner||admBusy)return;admBusy=true;try{adm=await smarto.admin.overview()}catch(e){toast('اطلاعات مدیریت خوانده نشد')}admBusy=false;if(uiView==='admin'&&!ws)render()}
 const tsDay=t=>t?iso(t):'';
 const ago=t=>t?rel(iso(t)):'هرگز';
@@ -1623,11 +1641,11 @@ function scrAdmin(){
   if(!amOwner)return empty('این بخش فقط برای مدیر سامانه است.');
   if(!adm){loadAdmin();return `<div class="row"><h2>مدیریت سامانه</h2><button class="lnk" data-landing="1">بازگشت</button></div>${empty('در حال بارگذاری…')}`}
   const tab=ui.admTab||'home', q=(ui.admQ||'').trim();
-  const real=adm.workspaces.filter(w=>!w.example), wsById=Object.fromEntries(adm.workspaces.map(w=>[w.id,w]));
+  const real=adm.workspaces.filter(w=>!w.example&&!w.deleted), gone=adm.workspaces.filter(w=>w.deleted), wsById=Object.fromEntries(adm.workspaces.map(w=>[w.id,w]));
   const week=Date.now()-7*864e5;
   const pending=needReqs.filter(r=>!['تأیید شد','رد شد'].includes(r.status)).length;
   const head=`<div class="row"><h2>مدیریت سامانه</h2><div class="row" style="gap:8px"><button class="chip" data-admreload="1">به‌روزرسانی</button><button class="lnk" data-landing="1">بازگشت</button></div></div>
-  <div class="seg" role="group">${[['home','خلاصه'],['users','کاربران'],['panels','پنل‌ها'],['codes','کد دعوت'],['reqs','درخواست‌ها'+(pending?' ('+fmtN(pending)+')':'')]].map(([k,l])=>`<button data-admtab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
+  <div class="seg" role="group">${[['home','خلاصه'],['users','کاربران'],['panels','پنل‌ها'],['codes','کد دعوت'],['reqs','درخواست‌ها'+(pending?' ('+fmtN(pending)+')':'')],['sec','امنیت'],['metrics','سنجش']].map(([k,l])=>`<button data-admtab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
   const search=ph=>`<input id="admq" type="search" value="${esc(ui.admQ||'')}" placeholder="${ph}" style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--fg);width:100%" aria-label="جستجو">`;
   if(tab==='home'){
     const byType={};real.forEach(w=>{const k=w.typeLabel||TYPE_LABEL[w.type]||w.type;(byType[k]=byType[k]||{n:0,a:0}).n++;if(w.lastActive>week)byType[k].a++});
@@ -1670,20 +1688,56 @@ function scrAdmin(){
         ${x.phones.length?`<div class="m">${x.phones.slice(0,30).map(ph=>'<span class="num">'+esc(ph)+'</span>').join(' · ')}${x.phones.length>30?' …':''}</div>`:''}</div>
         ${st==='open'?`<button class="lnk del ${armed==='rev/'+x.id?'armed':''}" data-admrevoke="${x.id}">${armed==='rev/'+x.id?'باطل شود؟':'باطل کردن'}</button>`:''}</li>`}).join('')}</ul>`:empty('هنوز کدی ساخته نشده است.')}</section>`;
   }
+  if(tab==='sec'){
+    if(!admLog){loadAdmLog();return head+empty('در حال بارگذاری…')}
+    const st=ui.totpSetup;
+    const ACT={add:'افزودن',update:'تغییر',set:'تغییر',delete:'حذف',block_user:'مسدود کردن',unblock_user:'رفع مسدودی',temp_password:'رمز موقت',totp_login:'ورود دومرحله‌ای',totp_failed:'کد دومرحله‌ای اشتباه',totp_enabled:'روشن کردن ورود دومرحله‌ای',totp_disabled:'خاموش کردن ورود دومرحله‌ای'};
+    return head+`<section class="card"><h3>ورود دومرحله‌ای</h3>
+      ${adminTotp?`<p class="small muted" style="margin:0"><span class="pill p-ok">روشن</span> هر ورود به پنل مدیریت، علاوه بر رمز یا کد ورود، کد برنامه احراز هویت را هم می‌خواهد.</p>
+        <details class="add"><summary>خاموش کردن</summary><form class="f" data-form="totpoff" style="padding:0"><label class="full">کد ۶ رقمی فعلی<input id="to-code" name="code" inputmode="numeric" maxlength="7" dir="ltr" required></label><button class="btn full" style="background:var(--bad)">خاموش شود</button></form></details>`
+      :st?`<p class="small muted" style="margin:0">۱. در برنامه Google Authenticator یا Microsoft Authenticator «افزودن حساب › وارد کردن کلید» را بزن و این کلید را وارد کن (نوع: بر اساس زمان):</p>
+        <div class="m"><b class="num" dir="ltr" style="word-break:break-all;user-select:all">${esc(st.secret.replace(/(.{4})/g,'$1 ').trim())}</b> <button class="chip" data-copytotp="1">کپی کلید</button></div>
+        <p class="small muted" style="margin:0">روی گوشی، این لینک هم برنامه را مستقیم باز می‌کند: <a href="${esc(st.url)}">افزودن به برنامه</a></p>
+        <form class="f" data-form="totpon" style="padding:0"><label class="full">۲. کد ۶ رقمی‌ای که برنامه نشان می‌دهد<input id="ton-code" name="code" inputmode="numeric" maxlength="7" dir="ltr" required></label><button class="btn full">روشن کردن</button></form>`
+      :`<p class="small muted" style="margin:0"><span class="pill p-warn">خاموش</span> هر کس شماره و رمز تو را داشته باشد به همه کسب‌وکارها دسترسی دارد. با ورود دومرحله‌ای، کد برنامه احراز هویت گوشی‌ات هم لازم می‌شود.</p><button class="btn" data-totpsetup="1" style="justify-self:start">راه‌اندازی ورود دومرحله‌ای</button>`}</section>
+      <section class="card"><div class="row"><h3>گزارش کارهای مدیر سامانه</h3><span class="small muted">${fmtN(admLog.length)} مورد اخیر</span></div>
+      ${admLog.length?`<ul class="list">${admLog.map(x=>`<li><div class="grow"><div class="t">${esc(ACT[x.action]||x.action)} <span class="small muted num" dir="ltr">${esc(x.target)}</span></div>${x.detail&&Object.keys(x.detail).length?`<div class="m num" dir="ltr" style="text-align:right">${esc(JSON.stringify(x.detail).slice(0,160))}</div>`:''}<div class="m muted">${jd(tsDay(x.at))} · ${new Date(x.at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}${x.phone?' · <span class="num">'+esc(x.phone)+'</span>':''}</div></div></li>`).join('')}</ul>`:empty('هنوز کاری ثبت نشده است.')}</section>`;
+  }
   if(tab==='panels'){
     const pf=ui.admPlan||'همه';
     const list=real.filter(w=>(pf==='همه'||w.plan===pf)&&(!q||String(w.name||'').includes(q)||toEn(w.ownerPhone).includes(toEn(q)))).sort((a,b)=>(b.lastActive||0)-(a.lastActive||0));
     return head+search('جستجوی نام کسب‌وکار یا شماره مالک')+`<div class="chips">${[['همه','همه'],['basic','پایه'],['pro','Pro'],['vip','VIP']].map(([k,l])=>`<button class="chip" data-admplan="${k}" aria-pressed="${pf===k}">${l} (${fmtN(k==='همه'?real.length:real.filter(w=>w.plan===k).length)})</button>`).join('')}</div>
-      <section class="card"><div class="row"><h3>پنل‌ها</h3><span class="small muted">${fmtN(list.length)} پنل · به ترتیب آخرین فعالیت</span></div>${list.length?`<ul class="list">${list.slice(0,150).map(admWsRow).join('')}</ul>`:empty('پنلی پیدا نشد.')}</section>`;
+      <section class="card"><div class="row"><h3>پنل‌ها</h3><span class="small muted">${fmtN(list.length)} پنل · به ترتیب آخرین فعالیت</span></div>${list.length?`<ul class="list">${list.slice(0,150).map(admWsRow).join('')}</ul>`:empty('پنلی پیدا نشد.')}</section>
+      ${gone.length?`<section class="card"><div class="row"><h3>پنل‌های حذف‌شده</h3><span class="small muted">${fmtN(gone.length)} پنل</span></div><p class="small muted" style="margin:0">داده‌های پنل حذف‌شده نگه داشته می‌شود و فقط تو آن را می‌بینی.</p><ul class="list">${gone.map(w=>`<li class="done"><div class="grow"><div class="t">${esc(w.name||'بی‌نام')} <span class="small muted">${esc(w.typeLabel||TYPE_LABEL[w.type]||w.type||'')}</span></div><div class="m">${w.ownerPhone?'<span class="num">'+esc(w.ownerPhone)+'</span> · ':''}حذف ${ago(w.deletedAt)}</div></div><button class="chip" data-admundel="${w.id}">بازگرداندن</button></li>`).join('')}</ul></section>`:''}`;
   }
+  if(tab==='metrics')return head+admMetrics();
   return head+(upgradeInbox()+needInbox()||empty('درخواستی نیست.'));
+}
+// Pilot numbers: how many sign-ups get to a first real record and come back, and weekly use.
+function admMetrics(){
+  if(!admMet){loadMetrics();return empty('در حال بارگذاری…')}
+  const m=admMet, f=m.funnel, pct=n=>f.signups?' ('+fmtN(Math.round(n/f.signups*100))+'٪)':'';
+  const steps=[['ثبت‌نام',f.signups,'حساب تازه در این بازه'],['ساخت کسب‌وکار',f.madeBusiness,'دست‌کم یک پنل ساخته'],['اولین ثبت واقعی',f.firstRecord,'فروش، سفارش، نوبت، شارژ و مانند این‌ها'],['برگشت در هفته دوم',f.secondWeek,'هفت روز بعد از ساخت پنل دوباره کار کرده']];
+  const st=m.staff;
+  return `<div class="chips">${[30,90,365].map(d=>`<button class="chip" data-admdays="${d}" aria-pressed="${m.days===d}">${fmtN(d)} روز</button>`).join('')}</div>
+  <section class="card"><div class="row"><h3>از ثبت‌نام تا استفاده</h3><span class="small muted">${fmtN(m.days)} روز اخیر</span></div>
+    <ul class="list">${steps.map(([l,n,h])=>`<li><div class="grow"><div class="t">${l}</div><div class="m">${h}</div></div><span class="num">${fmtN(n)}${l==='ثبت‌نام'?'':pct(n)}</span></li>`).join('')}</ul></section>
+  <section class="card"><div class="row"><h3>استفاده هفتگی</h3><span class="small muted">کسب‌وکارهای نمونه و کارهای خود مدیر سامانه حساب نمی‌شوند</span></div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>هفته</th><th>کسب‌وکار فعال</th><th>۳ روز یا بیشتر</th><th>افراد فعال</th></tr></thead><tbody>${m.weeks.map((w,i)=>`<tr><td>${i?jd(tsDay(w.from))+' تا '+jd(tsDay(w.to)):'۷ روز اخیر'}</td><td class="num">${fmtN(w.businesses)}</td><td class="num">${fmtN(w.regular)}</td><td class="num">${fmtN(w.people)}</td></tr>`).join('')}</tbody></table></div></section>
+  <section class="card"><h3>کارمندها</h3><div class="kpis">
+    <div class="kpi"><span class="lab">اضافه‌شده با شماره</span><span class="val">${fmtN(st.added)}</span></div>
+    <div class="kpi"><span class="lab">وارد شده و وصل شده</span><span class="val">${fmtN(st.joined)}</span><span class="hint">${st.added?fmtN(Math.round(st.joined/st.added*100))+'٪':''}</span></div>
+    <div class="kpi"><span class="lab">فعال در ۷ روز اخیر</span><span class="val">${fmtN(st.activeWeek)}</span></div></div></section>
+  <section class="card"><div class="row"><h3>هر کسب‌وکار</h3><span class="small muted">روزهای کار در ۷ و ۲۸ روز اخیر</span></div>
+    ${m.businesses.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>کسب‌وکار</th><th>۷ روز</th><th>۲۸ روز</th><th>افراد</th><th>ثبت‌ها</th><th>آخرین کار</th></tr></thead><tbody>${m.businesses.slice(0,200).map(b=>`<tr><td><button class="lnk" data-open="${b.id}">${esc(b.name||'بی‌نام')}</button> <span class="small muted">${esc(b.typeLabel||TYPE_LABEL[b.type]||b.type||'')}</span>${b.used?'':' <span class="pill p-mute">هنوز ثبت واقعی ندارد</span>'}</td><td class="num">${fmtN(b.days7)}</td><td class="num">${fmtN(b.days28)}</td><td class="num">${fmtN(b.people28)}</td><td class="num">${fmtN(b.writes28)}</td><td>${b.lastActive?jd(tsDay(b.lastActive)):'—'}</td></tr>`).join('')}</tbody></table></div>`:empty('هنوز کسب‌وکاری نیست.')}</section>
+  <p class="small muted" style="margin:0">این آمار از روز نصب این نسخه جمع می‌شود. فقط تعداد و زمان کارها نگه داشته می‌شود، نه محتوای آن‌ها.</p>`;
 }
 function admWsRow(w){
   return `<li><div class="grow"><div class="t">${esc(w.name||'بی‌نام')} <span class="small muted">${esc(w.typeLabel||TYPE_LABEL[w.type]||w.type||'')}</span></div>
     <div class="m">${w.ownerPhone?'<span class="num">'+esc(w.ownerPhone)+'</span> · ':''}${fmtN(w.people)} نفر · ساخته ${jd(tsDay(w.createdAt))} · فعالیت ${ago(w.lastActive)}</div>
     ${(()=>{const n=daysLeft(w);return `<div class="row" style="justify-content:flex-start;gap:6px"><span class="pill ${n<0?'p-bad':n<=7?'p-warn':'p-ok'}">${n<0?'تمام شده':inTrial(w)?'ماه رایگان':'اشتراک'} تا ${jd(wsUntil(w))}</span><button class="chip" data-admext="${w.id}">+۱ ماه</button><input class="inline" type="date" value="${wsUntil(w)}" data-admuntil="${w.id}" aria-label="اعتبار تا"></div>`})()}
     <div class="row" style="justify-content:flex-start;gap:6px;margin-top:4px"><select class="inline" data-admsetplan="${w.id}" aria-label="پلن">${opts(Object.entries(PLANS),w.plan==='pro'||w.plan==='vip'?w.plan:'basic')}</select><button class="chip" data-open="${w.id}">باز کردن</button>
-    <button class="lnk del ${armed==='admdel/'+w.id?'armed':''}" data-admdel="${w.id}">${armed==='admdel/'+w.id?'همه داده‌ها پاک شود؟':'حذف پنل'}</button></div></div></li>`;
+    <button class="lnk del ${armed==='admdel/'+w.id?'armed':''}" data-admdel="${w.id}">${armed==='admdel/'+w.id?'پنل حذف شود؟ (قابل بازگشت)':'حذف پنل'}</button></div></div></li>`;
 }
 
 
@@ -2227,7 +2281,7 @@ const FEATURES=[
   ['income','گزارش لحظه‌ای','فروش امروز، این ماه و امسال با نمودار؛ بدون اکسل و بدون حساب‌وکتاب آخر شب.'],
   ['tasks','کار و یادآوری تیم','کار بفرست، موعد بگذار، کارهای تکراری خودشان تکرار می‌شوند و عقب‌افتاده‌ها قرمز می‌شوند.'],
   ['nasieh','نسیه، چک و قسط','طلب هر مشتری، چک‌های سررسید هفته و قسط بیماران؛ همه با هشدار به‌موقع.'],
-  ['stock','انبار و موجودی','کالای رو به اتمام خودش را نشان می‌دهد و با هر فروش موجودی کم می‌شود.'],
+  ['stock','انبار و موجودی','کالای رو به اتمام خودش را نشان می‌دهد و در بیشتر صنف‌ها با هر فروش موجودی کم می‌شود.'],
   ['money','هزینه و حقوق','هزینه‌های روزانه، حقوق و درصد هر همکار و سود واقعی آخر ماه.'],
 ];
 function heroMock(){
@@ -2273,7 +2327,7 @@ function scrLanding(){
     <div class="feats plans">${PLAN_CARDS.map(c=>`<div class="feat${c.hot?' hot':''}"><div class="row" style="justify-content:flex-start;gap:8px"><h3 style="margin:0">${c.name}</h3>${c.badge?`<span class="pill ${c.hot?'p-info':'p-mute'}">${c.badge}</span>`:''}</div><p>${c.desc}</p>
       <ul class="plan-list">${c.items.map(i=>`<li>${i}</li>`).join('')}</ul>${c.cta}</div>`).join('')}</div></section>
   <section class="lsec"><div class="sec-head"><span class="eyebrow">شروع</span><h2>سه قدم تا پنل خودت</h2></div>
-    <ol class="steps"><li><b>با موبایل وارد شو</b><span>یک کد پیامکی؛ بدون رمز.</span></li><li><b>نوع کسب‌وکارت را بزن</b><span>نقش‌ها، بخش‌ها و داده نمونه آماده می‌شود.</span></li><li><b>تیمت را اضافه کن</b><span>هر کس با شماره خودش وارد می‌شود و کارش را می‌بیند.</span></li></ol></section>
+    <ol class="steps"><li><b>ثبت‌نام کن</b><span>با شماره موبایل، رمز و کد دعوت.</span></li><li><b>نوع کسب‌وکارت را بزن</b><span>نقش‌ها، بخش‌ها و چند مورد پیش‌فرض آماده می‌شود.</span></li><li><b>تیمت را اضافه کن</b><span>هر نفر با کد دعوتی که برایش می‌فرستی وارد می‌شود و کار خودش را می‌بیند.</span></li></ol></section>
   <section class="cta-band"><h2>آماده‌ای؟</h2><p>پنل کسب‌وکارت دو دقیقه بیشتر وقت نمی‌گیرد.</p><button class="btn big light" data-create="1">یک ماه رایگان امتحان کن</button>
     <button class="lnk light" data-need="1">کسب‌وکارم در فهرست نیست</button></section>
   ${myRequests()}
@@ -2387,6 +2441,37 @@ function teamGroup(title,list,roles,isStore,hint){
       ${p.id!==me.id?delBtn('people',p.id):''}</li>`).join('')}</ul>`:empty('هنوز کسی اضافه نشده است.')}
   </section>`;
 }
+// ---------- change history (owner and GM) ----------
+let hist=null, histBusy=false;
+const COL_FA={people:'تیم',products:'کالا',sales:'فروش',orders:'سفارش کالا',payments:'پرداخت',tasks:'کار',ideas:'ایده',content:'محتوا',costs:'هزینه',salaries:'حقوق',services:'خدمت',clients:'مشتری',appointments:'نوبت',sorders:'سفارش آنلاین',menu:'منو',forders:'سفارش',inventory:'انبار',jobs:'پذیرش تعمیر',parts:'قطعه',rsales:'فروش',ledger:'نسیه',checks:'چک',gsales:'فاکتور طلا',listings:'فایل ملک',visits:'بازدید',deals:'قرارداد',plans:'طرح درمان',cars:'ماشین',cdeals:'فروش ماشین',purchases:'خرید',members:'عضو باشگاه',units:'واحد',dues:'شارژ',tickets:'درخواست',notices:'اطلاعیه'};
+const OP_FA={add:'ثبت کرد',update:'تغییر داد',set:'تغییر داد',delete:'حذف کرد',restore:'برگرداند'};
+const KEY_FA={amount:'مبلغ',price:'قیمت',status:'وضعیت',paid:'پرداخت',qty:'تعداد',stock:'موجودی',name:'نام',title:'عنوان',date:'تاریخ',time:'ساعت',method:'روش پرداخت',pay:'پرداخت',discount:'تخفیف',confirmed:'تأیید',role:'نقش',note:'یادداشت',staff:'متخصص',total:'جمع',commission:'کمیسیون',profit:'سود',buyPrice:'قیمت خرید',items:'اقلام',payments:'پرداخت‌ها'};
+async function loadHist(more){if(!ws||histBusy)return;histBusy=true;
+  try{const o={};if(ui.histCol)o.col=ui.histCol;if(more&&hist&&hist.items.length)o.before=hist.items[hist.items.length-1].id;
+    const r=await smarto.history(ws.id,o);hist={items:[...(more&&hist?hist.items:[]),...r.items],end:r.items.length<100}}
+  catch(e){toast('تاریخچه خوانده نشد');hist={items:[],end:true}}
+  histBusy=false;if(ui.screen==='history')render()}
+const recTitle=d=>{if(!d)return '';const t=d.title||d.name||d.clientName||d.customer||d.buyer||d.person||d.make&&(d.make+' '+(d.model||''))||d.no&&('واحد '+d.no)||'';
+  const amt=+d.amount||+d.price||+d.total||(Array.isArray(d.items)?d.items.reduce((a,x)=>a+(+x.price||0)*(+x.qty||1),0):0);
+  return [t,amt?fmtN(amt)+' تومان':''].filter(Boolean).join(' · ')};
+const shortVal=v=>v===true?'بله':v===false?'خیر':v==null||v===''?'—':typeof v==='object'?'…':typeof v==='number'?fmtN(v):String(v).slice(0,40);
+function histDiff(h){if(h.op!=='update'&&h.op!=='set')return '';const b=h.before||{},a=h.after||{};
+  const keys=[...new Set([...Object.keys(b),...Object.keys(a)])].filter(k=>!['updatedAt','createdAt'].includes(k)&&JSON.stringify(b[k])!==JSON.stringify(a[k]));
+  return keys.slice(0,5).map(k=>`${esc(KEY_FA[k]||k)}: ${esc(shortVal(b[k]))} ← ${esc(shortVal(a[k]))}`).join(' · ')+(keys.length>5?' …':'')}
+function histWho(h){const p=h.byUid&&state.people.find(x=>x.uid===h.byUid);return p?esc(p.name):h.byUid&&h.byUid===ws.ownerUid?'مالک':h.byPhone?'<span class="num">'+esc(h.byPhone)+'</span>':'سامانه'}
+function scrHistory(){
+  if(!hist){loadHist();return `<div class="row"><h2>تاریخچه تغییرات</h2><button class="lnk" data-histback="1">بازگشت</button></div>${empty('در حال بارگذاری…')}`}
+  const cols=[...new Set(colsFor(ws.type))].filter(c=>COL_FA[c]&&c!=='smslog');
+  const dels=hist.items.filter(h=>h.op==='delete'&&!h.restoredAt).length;
+  return `<div class="row"><h2>تاریخچه تغییرات</h2><button class="lnk" data-histback="1">بازگشت</button></div>
+  <p class="small muted" style="margin:0">هر ثبت، تغییر و حذف اینجا می‌ماند. چیزی که حذف شده با «برگرداندن» سر جایش برمی‌گردد.${dels?' '+fmtN(dels)+' مورد حذف‌شده در این فهرست هست.':''}</p>
+  <div class="chips"><button class="chip" data-histcol="" aria-pressed="${!ui.histCol}">همه</button>${cols.map(c=>`<button class="chip" data-histcol="${c}" aria-pressed="${ui.histCol===c}">${COL_FA[c]}</button>`).join('')}</div>
+  <section class="card">${hist.items.length?`<ul class="list">${hist.items.map(h=>{const d=h.after||h.before;return `<li><div class="grow"><div class="t">${histWho(h)} <span class="small muted">${OP_FA[h.op]||h.op}:</span> ${esc(COL_FA[h.col]||h.col)}${h.op==='delete'?' <span class="pill p-bad">حذف</span>':''}${h.restoredAt?' <span class="pill p-ok">برگشت</span>':''}</div>
+      <div class="m">${esc(recTitle(d))}</div>${histDiff(h)?`<div class="m">${histDiff(h)}</div>`:''}<div class="m muted">${jd(tsDay(h.at))} · ${new Date(h.at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}</div></div>
+      ${h.op==='delete'&&!h.restoredAt?`<button class="lnk ${armed==='rs/'+h.id?'armed':''}" data-restore="${h.id}">${armed==='rs/'+h.id?'برگردد؟':'برگرداندن'}</button>`:''}</li>`}).join('')}</ul>
+    ${hist.end?'':'<button class="lnk" data-histmore="1">موارد قدیمی‌تر</button>'}`:empty('هنوز تغییری ثبت نشده است.')}</section>`;
+}
+
 function scrSettings(){
   const isStore=ws.type==='store', t=TEMPLATES[ws.type]||TEMPLATES.store;
   const roles=Object.entries(rolesOf());
@@ -2402,6 +2487,9 @@ function scrSettings(){
     <label class="small muted">چند نفره<select class="inline" data-wsteam="1" style="width:100%">${opts([['','انتخاب نشده'],...TEAM_SIZES],ws.teamSize||'')}</select></label>
     <div class="row" style="justify-content:flex-start;gap:8px"><span class="small muted">پلن:</span>${amOwner?`<select class="inline" data-wsplan="1">${opts(Object.entries(PLANS),planOf(ws))}</select>`:planPill(ws)}${!amOwner&&!isPaid()&&(ws.type==='cafe'||ws.type==='restaurant')&&me.role==='owner'?'<button class="chip" data-go="cost">ارتقا و کاست کنترل</button>':''}</div></section>
   ${pageCard()}
+  <button class="card" data-gohist="1" style="text-align:start;cursor:pointer"><div class="row"><span class="t">تاریخچه تغییرات</span><span class="lnk">باز کن</span></div><div class="m">چه کسی، کی، چه چیزی را ثبت، عوض یا حذف کرد؛ و برگرداندن چیزهای حذف‌شده.</div></button>
+  ${ws.example?'':`<section class="card"><h3>خروجی داده‌ها</h3><p class="small muted" style="margin:0">همه داده‌های این کسب‌وکار را دانلود کن: فایل اکسل با یک برگه برای هر بخش، یا فایل کامل برای نگه‌داری.</p>
+    <div class="row" style="justify-content:flex-start;gap:8px"><a class="btn" href="/api/export?ws=${encodeURIComponent(ws.id)}" download style="text-decoration:none">دانلود اکسل</a><a class="chip" href="/api/export?ws=${encodeURIComponent(ws.id)}&amp;format=json" download style="text-decoration:none">فایل کامل (JSON)</a></div></section>`}
   ${teamGroup('کارمندان',emps,roles,isStore)}
   ${teamGroup('متخصصان و همکاران بیرونی',specs,roles,isStore,'مثلاً عکاس محصول، مشاور مالی، طراح، ادمین اینستاگرام. هر متخصص فقط بخش «کارها» را می‌بیند تا کار و درخواست بگیرد و گزارش بدهد.')}
   <section class="card"><h3>افزودن کارمند یا متخصص</h3><form class="f" data-form="person">
@@ -2417,10 +2505,11 @@ function scrSettings(){
     <p class="small muted" style="margin:0">بعد از افزودن، روی «کد دعوت» کنار اسمش بزن و پیام دعوت را برایش بفرست. هر عضو با همان شماره موبایلی که اینجا ثبت می‌کنی و این کد وارد تیم می‌شود.</p>
   </section>
   ${t.noItemSettings?'':`<section class="card"><div class="row"><h3>${ws.itemsLabel||t.itemsLabel}</h3><span class="small muted">${fmtN(items.length)} مورد</span></div>
-    ${items.length?`<ul class="list">${items.map(x=>`<li><span class="grow t">${esc(x.name)}</span><input class="inline" type="number" min="0" step="10000" value="${+x.price||0}" data-set="${icol}/${x.id}" data-field="price" aria-label="قیمت">${delBtn(icol,x.id)}</li>`).join('')}</ul>`:empty('هنوز موردی ثبت نشده است.')}
+    ${items.length?`<ul class="list">${items.map(x=>`<li><span class="grow t">${esc(x.name)}</span><input class="inline" type="number" min="0" step="10000" value="${+x.price||0}" data-set="${icol}/${x.id}" data-field="price" aria-label="قیمت">${APPT_ROLES[ws.type]&&icol==='services'?`<input class="inline" style="width:64px" type="number" min="5" max="720" step="5" value="${+x.dur||30}" data-set="${icol}/${x.id}" data-field="dur" aria-label="مدت به دقیقه" title="مدت (دقیقه)">`:''}${delBtn(icol,x.id)}</li>`).join('')}</ul>`:empty('هنوز موردی ثبت نشده است.')}
     <details class="add"><summary>افزودن</summary><form class="f" data-form="item">
       <label>نام<input id="it-name" name="name" required></label>
       <label>قیمت (تومان)<input id="it-price" name="price" type="number" min="0" step="10000"></label>
+      ${APPT_ROLES[ws.type]&&icol==='services'?'<label>مدت (دقیقه)<input id="it-dur" name="dur" type="number" min="5" max="720" step="5" value="30"></label>':''}
       ${['shop','retail','repair'].includes(ws.type)?'<label>موجودی<input id="it-stock" name="stock" type="number" min="0" value="10"></label><label>حداقل موجودی<input id="it-min" name="min" type="number" min="0" value="3"></label>':''}
       <button class="btn full">افزودن</button></form></details>
   </section>`}`;
@@ -2459,7 +2548,7 @@ async function createWorkspace(o){
   if(type==='gold'){for(const l of String(o.items||'').split('\n').map(x=>x.trim()).filter(Boolean)){const m=l.split(/\s+[-–]\s+|،|,/);if((m[0]||'').trim())await db.collection(base+'products').add({name:m[0].trim(),weight:toNum(m[1]||''),karat:750,wage:15,stock:1,createdAt:now})}}
   else if(!t.noItems)for(const it of parseItems(o.items)) await db.collection(base+t.items).add({name:it.name,price:it.price,...(['shop','retail','repair'].includes(type)?{stock:10,min:3}:type==='cafe'||type==='restaurant'?{cat:'سایر',available:true}:{}),createdAt:now});
   await db.collection(base+'tasks').add({title:'اعضای تیم و '+t.itemsLabel+' را در تنظیمات کامل کن',from:owner.id,to:owner.id,due:TODAY,repeat:'none',category:'سایر',note:o.note||'',done:false,createdAt:now});
-  return {id:wref.id,ownerId:owner.id,ws:{id:wref.id,name:o.name,type,ownerUid:o.ownerUid||'',...extra}};
+  return {id:wref.id,ownerId:owner.id,ws:{id:wref.id,name:o.name,type,ownerUid:o.ownerUid||'',createdAt:now,...extra}};
 }
 async function createBusiness(v){
   const tpl=allTemplates().includes(v.type)?v.type:createType;
@@ -2467,9 +2556,47 @@ async function createBusiness(v){
   ls.set('actingAs:'+r.id,r.ownerId);
   openWs(r.ws);
 }
+// ---------- first steps ----------
+// A short list of what to do first in a new panel, per kind of business, so the owner sees a real
+// result in the first ten minutes. Each step ticks itself from the panel's own data.
+const has=(c,n=1)=>(state[c]||[]).length>=n;
+const hasStaff=()=>state.people.some(p=>p.role!=='owner'&&p.kind!=='specialist');
+function firstSteps(){
+  const t=ws.type, pageOn=!!(ws.page&&ws.page.on);
+  const staff=['staff','نفر دوم تیم را اضافه کن تا از گوشی خودش وارد شود',hasStaff,'settings'];
+  const page=['page','صفحه عمومی کسب‌وکار را روشن کن و لینکش را در اینستاگرام بگذار',()=>pageOn,'settings'];
+  const S={
+    cafe:[['items','منو را کامل کن (دست‌کم ۵ آیتم با قیمت)',()=>has('menu',5),'menu'],['first','اولین سفارش را با لمس منو ثبت کن',()=>has('forders'),'pos'],staff,['club','اولین مشتری را عضو باشگاه کن',()=>has('members'),'club']],
+    restaurant:null,
+    salon:[['items','خدمات و قیمت‌ها را کامل کن',()=>has('services',3),'settings'],['first','نوبت فردا را ثبت کن',()=>has('appointments'),'appts'],staff,page],
+    clinic:null,
+    dental:[['items','فهرست خدمات و قیمت‌ها را کامل کن',()=>has('services',3),'settings'],['first','اولین نوبت را ثبت کن',()=>has('appointments'),'appts'],['plan','اولین طرح درمان را با شماره دندان بنویس',()=>has('plans'),'plans'],staff],
+    repair:[['first','اولین دستگاه را پذیرش کن و قبض را برای مشتری بفرست',()=>has('jobs'),'jobs'],['parts','قطعه‌های پرمصرف را در انبار بنویس',()=>has('parts'),'parts'],staff],
+    retail:[['items','کالاهای پرفروش را با قیمت بنویس',()=>has('products',5),'stock'],['first','اولین فروش را ثبت کن',()=>has('rsales'),'rsell'],['nasieh','دفتر نسیه را از کاغذ به اینجا بیاور',()=>has('ledger'),'nasieh']],
+    gold:[['items','اجناس ویترین را با وزن و اجرت بنویس',()=>has('products',3),'gstock'],['first','اولین فاکتور را با نرخ امروز ثبت کن',()=>state.gsales.some(x=>x.kind!=='خرید'),'gsell'],['nasieh','بدهی مشتری‌ها را در دفتر نسیه بنویس',()=>has('ledger'),'nasieh']],
+    shop:[['items','محصولات را با قیمت و موجودی بنویس',()=>has('products',3),'stock'],['first','اولین سفارش اینستاگرام را ثبت کن',()=>has('sorders'),'sorders'],page],
+    store:[['items','محصولات را با قیمت بنویس',()=>has('products',3),'settings'],['first','فروش امروز را ثبت کن',()=>has('sales'),'report'],staff],
+    cars:[['first','ماشین‌های موجود را ثبت کن',()=>has('cars'),'ccars'],['lead','اولین مشتری و خواسته‌اش را بنویس',()=>has('clients'),'leads'],staff],
+    realestate:[['first','اولین فایل فروش یا اجاره را ثبت کن',()=>has('listings'),'listings'],['lead','اولین مشتری را با بودجه‌اش بنویس',()=>has('clients'),'buyers'],staff],
+    building:[['units','واحدها را با مالک و ساکن وارد کن',()=>has('units',2),'units'],['dues','شارژ این ماه را صادر کن',()=>has('dues'),'dues'],['notice','اولین اطلاعیه را برای ساکنان بفرست',()=>has('notices'),'bdash']],
+    complex:null,
+  };
+  S.restaurant=S.cafe;S.clinic=S.salon;S.complex=S.building;
+  return (S[t]||S.salon).filter(x=>x[0]!=='staff'||ws.teamSize!=='1');
+}
+function firstStepsCard(){
+  if(!ws||ws.example||ws.setupHidden||!me||!['owner','gm'].includes(me.role)||ui.screen==='settings')return '';
+  const steps=firstSteps(), done=steps.filter(x=>x[2]()).length;
+  if(done===steps.length)return '';
+  const sample=workspaces.find(w=>w.example&&w.type===ws.type);
+  return `<section class="card" style="border:1px solid var(--accent,#0d7a5f)"><div class="row"><h3>قدم‌های اول</h3><span class="small muted">${fmtN(done)} از ${fmtN(steps.length)}</span></div>
+    <div class="meter" aria-label="پیشرفت"><i style="width:${Math.round(done/steps.length*100)}%"></i></div>
+    <ul class="list">${steps.map(([k,l,ok,go])=>{const d=ok();return `<li class="${d?'done':''}"><span aria-hidden="true">${d?'✅':'⬜️'}</span><span class="grow">${l}</span>${d?'':`<button class="chip" data-go="${go}">برو</button>`}</li>`}).join('')}</ul>
+    <div class="row" style="gap:8px">${sample?`<button class="lnk" data-open="${sample.id}">ببین یک ${esc(TEMPLATES[ws.type]?TEMPLATES[ws.type].label:'نمونه')} پر شده چه شکلی است</button>`:'<span></span>'}<button class="lnk" data-hidesteps="1">بستن</button></div></section>`;
+}
 function closeWs(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];ws=null;me=null;ls.set('ws','');uiView='landing';resetState();render();window.scrollTo({top:0})}
 
-const SCREENS={bdash:scrBDash,units:scrUnits,dues:scrDues,tickets:scrTickets,settings:scrSettings,club:scrClub,debts:scrDebts,cost:scrCost,cprofit:scrCProfit,gprofit:scrGProfit,fsales:scrFSales,pos:scrPos,kitchen:scrKitchen,menu:scrMenu,rdash:scrRDash,jobs:scrJobs,myjobs:scrMyJobs,parts:scrParts,rhome:scrRHome,rsell:scrRSell,ghome:scrGHome,plans:scrPlans,cdash:scrCDash,ccars:scrCCars,leads:scrLeads,cvisits:scrCVisits,cdeals:scrCDeals,pshare:scrPShare,gsell:scrGSell,gstock:scrGStock,edash:scrEDash,listings:scrListings,buyers:scrBuyers,visits:scrVisits,edeals:scrEDeals,nasieh:scrNasieh,checks:scrChecks,ssales:scrSSales,sorders:scrSOrders,ship:scrShip,stock:scrStock,customers:scrCustomers,income:scrIncome,appts:scrAppts,myappts:scrMyAppts,clients:scrClients,earn:scrEarn,home:scrHome,tasks:scrTasks,money:scrMoney,ideas:scrIdeas,branches:scrBranches,content:scrContent,report:scrReport,order:scrOrder,payments:scrPayments};
+const SCREENS={history:scrHistory,bdash:scrBDash,units:scrUnits,dues:scrDues,tickets:scrTickets,settings:scrSettings,club:scrClub,debts:scrDebts,cost:scrCost,cprofit:scrCProfit,gprofit:scrGProfit,fsales:scrFSales,pos:scrPos,kitchen:scrKitchen,menu:scrMenu,rdash:scrRDash,jobs:scrJobs,myjobs:scrMyJobs,parts:scrParts,rhome:scrRHome,rsell:scrRSell,ghome:scrGHome,plans:scrPlans,cdash:scrCDash,ccars:scrCCars,leads:scrLeads,cvisits:scrCVisits,cdeals:scrCDeals,pshare:scrPShare,gsell:scrGSell,gstock:scrGStock,edash:scrEDash,listings:scrListings,buyers:scrBuyers,visits:scrVisits,edeals:scrEDeals,nasieh:scrNasieh,checks:scrChecks,ssales:scrSSales,sorders:scrSOrders,ship:scrShip,stock:scrStock,customers:scrCustomers,income:scrIncome,appts:scrAppts,myappts:scrMyAppts,clients:scrClients,earn:scrEarn,home:scrHome,tasks:scrTasks,money:scrMoney,ideas:scrIdeas,branches:scrBranches,content:scrContent,report:scrReport,order:scrOrder,payments:scrPayments};
 
 // ---------- render ----------
 // Owners, managers, the platform admin and anyone looking at a sample may view the panel as any role.
@@ -2493,6 +2620,10 @@ function renderWho(){
   const ps=[...state.people].sort((a,b)=>order.indexOf(a.role)-order.indexOf(b.role));
   sel.innerHTML=ps.map(p=>`<option value="${p.id}"${me&&p.id===me.id?' selected':''}>${esc(p.name)} · ${roleLabel(p.role)||''}</option>`).join('');
 }
+// Previewing the panel as a team member is for looking only: anything saved there would carry
+// that person's name. The owner's own team entry is the one linked to their account.
+smarto.readOnly=()=>previewing();
+function previewing(){if(!ws||ws.example||!me||!myUid)return false;const mine=state.people.find(p=>p.uid===myUid);return !!mine&&me.id!==mine.id}
 function render(){
   if(!ws){renderWs();document.getElementById('nav').innerHTML='';const v=document.getElementById('view');const keep=saveForms();if((uiView==='create'||uiView==='need')&&db&&!myUid){loginStep.next=uiView;uiView='login'}
     v.dataset.k='create|'+uiView;v.classList.toggle('wide',!ws&&!['create','need','needDone','login','account','admin'].includes(uiView));v.innerHTML=uiView==='create'?scrCreate():uiView==='need'?scrNeed():uiView==='needDone'?scrNeedDone():uiView==='login'?scrLogin():uiView==='account'?scrAccount():uiView==='admin'?scrAdmin():uiView==='gymet'?scrGymet():scrLanding();if(keep.__s==='create|'+uiView)restoreForms(keep);return}
@@ -2503,14 +2634,14 @@ function render(){
   const v=document.getElementById('view'), nav=document.getElementById('nav');
   if(!me){v.dataset.k='';v.classList.remove('wide');v.innerHTML=empty(loaded.has('people')?'تو هنوز عضو این کسب‌وکار نیستی.':'در حال بارگذاری…');nav.innerHTML='';return}
   const items=navFor(me.role);
-  if(ui.screen==='settings'&&!['owner','gm'].includes(me.role))ui.screen=null;
-  if(ui.screen!=='settings'&&!items.some(i=>i[0]===ui.screen)) ui.screen=items[0][0];
+  if((ui.screen==='settings'||ui.screen==='history')&&!['owner','gm'].includes(me.role))ui.screen=null;
+  if(ui.screen!=='settings'&&ui.screen!=='history'&&!items.some(i=>i[0]===ui.screen)) ui.screen=items[0][0];
   const mt=myTasks(), badge=[...mt.received,...mt.mine].filter(t=>!t.done&&(isLate(t)||t.due===TODAY)).length;
   nav.innerHTML=items.filter(i=>i[1]).map(([k,l])=>`<button data-screen="${k}"${ui.screen===k?' aria-current="page"':''}>${ICON[k]}<span>${l}</span>${k==='tasks'&&badge?`<span class="badge">${fmtN(badge)}</span>`:''}</button>`).join('');
   const keep=saveForms();
   const qf=document.activeElement&&document.activeElement.id==='q';
   v.dataset.k=ui.screen+'|'+me.id+'|'+ws.id;v.classList.remove('wide');
-  v.innerHTML=(ws.example&&!amOwner?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>این یک نمونه است و فقط برای تماشاست.</span><button class="chip" data-create="1">پنل خودم را بساز</button></div>`:'')+subBanner()+SCREENS[ui.screen]();
+  v.innerHTML=(previewing()?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>پنل را از نگاه ${esc(me.name)} می‌بینی. در این حالت چیزی ثبت یا عوض نمی‌شود.</span><button class="chip" data-unpreview="1">برگشت به خودم</button></div>`:'')+(ws.example&&!amOwner?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>این یک نمونه است و فقط برای تماشاست.</span><button class="chip" data-create="1">پنل خودم را بساز</button></div>`:'')+subBanner()+firstStepsCard()+SCREENS[ui.screen]();
   if(keep.__s===ui.screen+'|'+me.id+'|'+ws.id)restoreForms(keep);
   const gsum=document.getElementById('gs-sum');if(gsum)gsum.innerHTML=goldSumHtml(readGoldForm());
   if(qf){const q=document.getElementById('q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
@@ -2534,12 +2665,22 @@ V.addEventListener('click',async e=>{
   if(d.admpw){if(armed!=='admpw/'+d.admpw){armed='admpw/'+d.admpw;render();return}armed=null;try{const r=await smarto.admin.resetPassword(d.admpw);ui.admTemp={id:d.admpw,pw:r.password};render()}catch(e){toast('رمز موقت ساخته نشد')}return}
   if(d.logout){try{await smarto.logout()}catch(e){}myUid=null;myPhone=null;amOwner=false;renderAcct();smarto.reconnect();subscribeAccountData();uiView='landing';render();toast('از حساب خارج شدی');return}
   if(d.admin){uiView='admin';adm=null;ui.admQ='';render();window.scrollTo({top:0});return}
-  if(d.admreload){adm=null;admInv=null;render();return}
+  if(d.receipt){
+    // The tab is opened right away so the browser does not treat it as a pop-up.
+    const tab=window.open('','_blank');
+    try{const r=await smarto.receipt('workspaces/'+ws.id+'/'+d.receipt);const url=location.origin+r.url;
+      if(tab){tab.location=url}else{try{await navigator.clipboard.writeText(url);toast('لینک رسید کپی شد')}catch(e){location.href=url}}}
+    catch(e){if(tab)tab.close();toast(e.code==='permission_denied'?'اجازه دیدن این رسید را نداری':'رسید ساخته نشد')}
+    return}
+  if(d.admreload){adm=null;admInv=null;admLog=null;admMet=null;render();return}
   if(d.admshared){ui.admShared=d.admshared==='1';ui.admCode=null;render();return}
   if(d.staffinv){const p=state.people.find(x=>x.id===d.staffinv);if(!p)return;try{const r=await smarto.staffInvite(ws.id,p.id);ui.staffInv={pid:p.id,name:p.name,phone:p.phone,code:r.code,exp:r.expiresAt};render()}catch(e){toast(e.code==='already_joined'?'این عضو قبلاً وارد شده است':e.code==='no_phone'?'اول شماره موبایلش را ثبت کن':e.status===403?'فقط مالک یا مدیر کل می‌تواند دعوت بفرستد':'کد ساخته نشد')}return}
   if(d.copyinv){const t=staffInvText();try{await navigator.clipboard.writeText(t);toast('پیام دعوت کپی شد')}catch(e){toast('کپی نشد')}return}
   if(d.copyadmcode){const c=ui.admCode;const t=`کد دعوت اسمارتو: ${fmtInv(c.code)}\nدر ${location.origin} با شماره موبایلت ثبت‌نام کن و این کد را بزن. این کد ${c.shared?'':'یک‌بار مصرف است و '}تا ${jd(tsDay(c.exp))} معتبر است.`;try{await navigator.clipboard.writeText(t);toast('پیام کپی شد')}catch(e){toast('کپی نشد')}return}
   if(d.admrevoke){if(armed!=='rev/'+d.admrevoke){armed='rev/'+d.admrevoke;render();return}armed=null;try{await smarto.admin.revokeInvite(d.admrevoke);admInv=null;render()}catch(e){toast('باطل نشد')}return}
+  if(d.totpsetup){try{ui.totpSetup=await smarto.admin.totpSetup();render()}catch(e){toast('راه‌اندازی نشد')}return}
+  if(d.copytotp){try{await navigator.clipboard.writeText(ui.totpSetup.secret);toast('کلید کپی شد')}catch(e){toast('کپی نشد')}return}
+  if(d.admdays){ui.admDays=+d.admdays;admMet=null;render();return}
   if(d.admtab){ui.admTab=d.admtab;ui.admQ='';armed=null;render();return}
   if(d.admplan){ui.admPlan=d.admplan;render();return}
   if(d.admblock){const u=adm&&adm.users.find(x=>x.id===d.admblock);if(!u)return;
@@ -2547,7 +2688,8 @@ V.addEventListener('click',async e=>{
     try{await smarto.admin.block(u.id,!u.blocked);u.blocked=!u.blocked;toast(u.blocked?'حساب '+u.phone+' مسدود شد':'مسدودی برداشته شد')}catch(e){toast('انجام نشد')}render();return}
   if(d.admext){const w=adm&&adm.workspaces.find(x=>x.id===d.admext);if(!w)return;const u=extendMonth(w);const ok=await write(()=>db.doc('workspaces/'+w.id).update({paidUntil:u}),'اعتبار تا '+jd(u)+' تمدید شد');if(ok){w.paidUntil=u;render()}return}
   if(d.admdel){if(armed!=='admdel/'+d.admdel){armed='admdel/'+d.admdel;render();return}armed=null;
-    const ok=await write(()=>db.doc('workspaces/'+d.admdel).delete(),'پنل حذف شد');if(ok&&adm){adm.workspaces=adm.workspaces.filter(w=>w.id!==d.admdel);render()}return}
+    const ok=await write(()=>db.doc('workspaces/'+d.admdel).delete(),'پنل حذف شد');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===d.admdel);if(w){w.deleted=true;w.deletedAt=Date.now()}render()}return}
+  if(d.admundel){const ok=await write(()=>db.doc('workspaces/'+d.admundel).update({deletedAt:null,deletedBy:null}),'پنل برگشت');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===d.admundel);if(w)w.deleted=false;render()}return}
   if(d.gymet){goGymet();return}
   if(d.landing){if(location.pathname==='/gymet')history.pushState(null,'','/');uiView='landing';render();window.scrollTo({top:0});return}
   if(d.need){needJob=d.need==='factory'?'کارخانه':'';if(!myUid){needLogin('need');return}uiView='need';render();if(needJob){const j=document.getElementById('nd-job');if(j&&!j.value)j.value=needJob}window.scrollTo({top:0});return}
@@ -2556,6 +2698,13 @@ V.addEventListener('click',async e=>{
   if(d.delreq){if(armed!=='req/'+d.delreq){armed='req/'+d.delreq;render();return}armed=null;try{await db.doc('requests/'+d.delreq).delete();toast('حذف شد')}catch(e){toast('حذف نشد')}return}
   if(d.open){const w=workspaces.find(x=>x.id===d.open);if(w){openWs(w);window.scrollTo({top:0})}return}
   if(d.closeset){ui.screen=null;render();return}
+  if(d.gohist){ui.screen='history';hist=null;ui.histCol='';armed=null;render();window.scrollTo({top:0});return}
+  if(d.histcol!==undefined){ui.histCol=d.histcol;hist=null;render();return}
+  if(d.histmore){loadHist(true);return}
+  if(d.histback){ui.screen='settings';render();window.scrollTo({top:0});return}
+  if(d.restore){if(armed!=='rs/'+d.restore){armed='rs/'+d.restore;render();return}armed=null;try{await smarto.restore(ws.id,+d.restore);const h=hist&&hist.items.find(x=>x.id===+d.restore);if(h)h.restoredAt=Date.now();toast('برگشت')}catch(e){toast(e.code==='exists'?'این مورد همین حالا هست':e.code==='already_restored'?'قبلاً برگشته است':e.status===402?'اشتراک تمام شده؛ اول تمدید کن':'برنگشت')}render();return}
+  if(d.unpreview){const mine=state.people.find(p=>p.uid===myUid);if(mine){me=mine;ls.set('actingAs:'+ws.id,mine.id);ui.screen=null;render();window.scrollTo({top:0})}return}
+  if(d.hidesteps){ws.setupHidden=true;render();await write(()=>db.doc('workspaces/'+ws.id).update({setupHidden:true}),'قدم‌های اول بسته شد');return}
   if(d.go){ui.screen=d.go;if(d.mtab)ui.moneyTab=d.mtab;if(d.ctab)ui.costTab=d.ctab;if(d.cat){ui.taskCat=d.cat}if(d.ost)ui.ost=d.ost;if(d.jst)ui.jst=d.jst;render();window.scrollTo({top:0});return}
   if(d.period){ui.period=d.period;render();return}
   if(d.source){ui.source=d.source;render();return}
@@ -2674,7 +2823,7 @@ V.addEventListener('change',async e=>{
       el.checked?(t.repeat&&t.repeat!=='none'?'انجام شد، نوبت بعدی ساخته شد':'انجام شد'):'دوباره باز شد');}
 });
 V.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.reqbox){if(d.open)ui.openReq=d.dataset.reqbox;else if(ui.openReq===d.dataset.reqbox)ui.openReq=null}if(d.dataset&&d.dataset.memberbox){if(d.open)ui.openMember=d.dataset.memberbox;else if(ui.openMember===d.dataset.memberbox)ui.openMember=null}if(d.dataset&&d.dataset.debtbox){if(d.open)ui.openDebt=d.dataset.debtbox;else if(ui.openDebt===d.dataset.debtbox)ui.openDebt=null}if(d.dataset&&d.dataset.recipebox){if(d.open)ui.openRecipe=d.dataset.recipebox;else if(ui.openRecipe===d.dataset.recipebox)ui.openRecipe=null}},true);
-V.addEventListener('input',e=>{if(e.target.id==='sms-text'){ui.smsText=e.target.value;ui.smsSegFor=ui.smsSeg&&clubSegments([])[ui.smsSeg]?ui.smsSeg:'bday';return}if(e.target.id==='admq'){ui.admQ=e.target.value;render();const i=document.getElementById('admq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}else if(e.target.id==='q'){ui.q=e.target.value;render()}else if(e.target.id&&e.target.id.startsWith('gs-')){const b=document.getElementById('gs-sum');if(b)b.innerHTML=goldSumHtml(readGoldForm())}});
+V.addEventListener('input',e=>{if(e.target.id==='sms-text'){ui.smsText=e.target.value;ui.smsSegFor=ui.smsSeg&&clubSegments([])[ui.smsSeg]?ui.smsSeg:'bday';return}if(e.target.id==='admq'){ui.admQ=e.target.value;render();const i=document.getElementById('admq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}else if(e.target.id==='q'){ui.q=e.target.value;render()}else if(e.target.id==='ap-phone'||e.target.id==='ap-client'){apptLookup(e.target.id)}else if(e.target.id&&e.target.id.startsWith('gs-')){const b=document.getElementById('gs-sum');if(b)b.innerHTML=goldSumHtml(readGoldForm())}});
 V.addEventListener('submit',async e=>{
   const f=e.target.closest('form.f');if(!f)return;e.preventDefault();
   if(f.dataset.form==='need'){const fd=new FormData(f);const r={};['job','name','owner','city','branches','staff','pain','repeat','privacy','phone'].forEach(k=>r[k]=String(fd.get(k)||'').trim());['income','roles','channels','daily','now','extra'].forEach(k=>r[k]=fd.getAll(k).map(String));
@@ -2699,6 +2848,10 @@ V.addEventListener('submit',async e=>{
     return}
   if(f.dataset.form==='admcode'){const fd=new FormData(f), note=String(fd.get('note')||''), shared=ui.admShared!==false;
     try{const r=await smarto.admin.newInvite({note,shared,days:+toEn(String(fd.get('days')||'30'))||30,maxUses:+toEn(String(fd.get('maxUses')||''))||0});resetForm(f);ui.admCode={code:r.code,note,exp:r.expiresAt,shared};admInv=null;render()}catch(e){toast('کد ساخته نشد')}
+    return}
+  if(f.dataset.form==='totpverify'||f.dataset.form==='totpon'||f.dataset.form==='totpoff'){const code=String(new FormData(f).get('code')||'');const k=f.dataset.form;
+    try{await (k==='totpverify'?smarto.admin.totpVerify(code):k==='totpon'?smarto.admin.totpEnable(code):smarto.admin.totpDisable(code));ui.totpSetup=null;admLog=null;await loadAccount();render();toast(k==='totpverify'?'خوش آمدی':k==='totpon'?'ورود دومرحله‌ای روشن شد':'ورود دومرحله‌ای خاموش شد')}
+    catch(err){toast(err.code==='wrong_code'?'کد اشتباه است؛ ساعت گوشی را هم چک کن':err.status===429?'چند دقیقه دیگر امتحان کن':'انجام نشد')}
     return}
   if(f.dataset.form==='setpw'){const fd=new FormData(f), next=String(fd.get('next')||'');if(next!==String(fd.get('next2')||'')){toast('رمز جدید و تکرارش یکی نیستند');return}
     try{await smarto.setPassword(String(fd.get('current')||''),next);myHasPw=true;render();toast('رمز ذخیره شد')}
@@ -2729,7 +2882,7 @@ V.addEventListener('submit',async e=>{
     case 'create':{if(!db){toast('اتصال به سرور برقرار نیست');return}
       await write(()=>createBusiness(v),'پنل ساخته شد');return}
     case 'person':col='people';data={name:v.name,role:v.role,kind:v.kind||'employee',title:v.title||'',phone:v.phone||'',payType:v.payType||'',pay:+v.pay||0,commission:v.payType==='درصدی'?(+v.pay||0):0,branch:v.branch||''};msg=(v.kind==='specialist'?'متخصص':'کارمند')+' اضافه شد';break;
-    case 'item':col=(TEMPLATES[ws.type]||{}).items||'services';data={name:v.name,price:+v.price||0};if(['shop','retail','repair'].includes(ws.type)){data.stock=+v.stock||0;data.min=+v.min||0}if(col==='menu'){data.cat='سایر';data.available=true}break;
+    case 'item':col=(TEMPLATES[ws.type]||{}).items||'services';data={name:v.name,price:+v.price||0};if(['shop','retail','repair'].includes(ws.type)){data.stock=+v.stock||0;data.min=+v.min||0}if(APPT_ROLES[ws.type]&&col==='services')data.dur=Math.max(5,+v.dur||30);if(col==='menu'){data.cat='سایر';data.available=true}break;
     case 'inv':col=v.col;data={name:v.name,stock:+v.stock||0,min:+v.min||0,unit:v.unit||'',price:+v.price||0};if(v.cost)data.cost=+v.cost||0;break;
     case 'member':{const ph=normPh(v.phone);if(!ph){toast('شماره موبایل درست نیست');return}if(state.members.some(m=>normPh(m.phone)===ph)){toast('این شماره قبلاً عضو است');return}
       col='members';data={name:v.name,phone:ph,birthday:v.bm&&v.bd?(+v.bm)+'-'+(+v.bd):'',note:v.note||'',redeemed:0,wallet:0,joinedAt:TODAY};msg='به باشگاه اضافه شد';break}
@@ -2750,7 +2903,7 @@ V.addEventListener('submit',async e=>{
     case 'menuitem':col='menu';data={name:v.name,price:+v.price||0,cat:v.cat||'سایر',available:true};break;
     case 'check':col='checks';data={party:v.party,amount:+v.amount||0,due:v.due,kind:v.kind,note:v.note,paid:false};break;
     case 'ledger':col='ledger';data={name:v.name,phone:v.phone,amount:(v.type==='pay'?-1:1)*(+v.amount||0),date:TODAY,note:v.note||(v.type==='pay'?'دریافت':'خرید نسیه'),by:me.id};msg=v.type==='pay'?'دریافت ثبت شد':'نسیه ثبت شد';break;
-    case 'job':{const n=state.jobs.reduce((a,j)=>Math.max(a,+j.code||0),1000)+1;col='jobs';data={code:String(n),date:TODAY,customer:v.customer,phone:v.phone,device:v.device,problem:v.problem,tech:v.tech,due:v.due,estimate:+v.estimate||0,deposit:+v.deposit||0,price:0,partsCost:0,status:'پذیرش‌شده',paid:false,note:'',by:me.id};msg='قبض شماره '+fmtN(n)+' ثبت شد';break}
+    case 'job':{const n=state.jobs.reduce((a,j)=>Math.max(a,+j.code||0),1000)+1;col='jobs';data={code:String(n),date:TODAY,customer:v.customer,phone:v.phone,device:v.device,problem:v.problem,tech:v.tech,due:v.due,estimate:+v.estimate||0,deposit:+v.deposit||0,price:0,partsCost:0,status:'پذیرش‌شده',paid:false,note:'',by:me.id};msg=r=>'قبض شماره '+fmtN((r&&r.code)||n)+' ثبت شد';break}
     case 'forder':{if(!db){toast('اتصال به سرور برقرار نیست');return}
       const items=Object.keys(ui.cart).filter(k=>ui.cart[k]>0).map(id=>{const m=state.menu.find(x=>x.id===id);return m?{mid:id,name:m.name,qty:ui.cart[id],price:+m.price||0}:null}).filter(Boolean);
       if(!items.length){toast('اول از منو انتخاب کن');return}
@@ -2763,19 +2916,17 @@ V.addEventListener('submit',async e=>{
       if(!amount){toast('مبلغ را بنویس');return}
       if(v.method==='نسیه'&&!v.customer){toast('برای نسیه نام مشتری را بنویس');return}
       const ok=await write(async()=>{await C('rsales').add({date:TODAY,time:nowTime(),items,amount,method:v.method,customer:v.customer||'',by:me.id,createdAt:now});
-        if(v.method==='نسیه')await C('ledger').add({name:v.customer,phone:'',amount,date:TODAY,note:'خرید نسیه',by:me.id,createdAt:now});
-        for(const i of items){const p=state.products.find(x=>x.id===i.pid);if(p)await D('products/'+p.id).update({stock:Math.max(0,(+p.stock||0)-i.qty),updatedAt:now})}},'فروش ثبت شد');
+        if(v.method==='نسیه')await C('ledger').add({name:v.customer,phone:'',amount,date:TODAY,note:'خرید نسیه',by:me.id,createdAt:now})},'فروش ثبت شد');
       if(ok){ui.cart={};resetForm(f);render()}return}
     case 'sorder':{
       if(!db){toast('اتصال به سرور برقرار نیست');return}
       const items=[1,2,3].map(n=>{const p=state.products.find(x=>x.id===v['p'+n]);return p?{pid:p.id,name:p.name,qty:Math.max(1,+toEn(v['q'+n])||1),price:+p.price||0}:null}).filter(Boolean);
       if(!items.length){toast('حداقل یک محصول انتخاب کن');return}
       const fee=+v.fee||0;
-      const ok=await write(async()=>{await C('sorders').add({date:TODAY,customer:v.customer,phone:v.phone,city:v.city,channel:v.channel,items,ship:v.ship,fee,status:v.status||'جدید',tracking:'',by:me.id,createdAt:now});
-        for(const i of items){const p=state.products.find(x=>x.id===i.pid);if(p)await D('products/'+p.id).update({stock:Math.max(0,(+p.stock||0)-i.qty),updatedAt:now})}},'سفارش ثبت شد');
+      const ok=await write(()=>C('sorders').add({date:TODAY,customer:v.customer,phone:v.phone,city:v.city,channel:v.channel,items,ship:v.ship,fee,status:v.status||'جدید',tracking:'',by:me.id,createdAt:now}),'سفارش ثبت شد');
       if(ok)resetForm(f);return}
     case 'car':{const n=state.cars.reduce((a,c)=>Math.max(a,+c.code||0),100)+1;const partners=[1,2].map(k=>({id:v['p'+k],share:+v['s'+k]||0})).filter(x=>x.id&&x.share);
-      col='cars';data={code:String(n),make:v.make,model:v.model,year:+toEn(v.year)||0,km:+v.km||0,color:v.color,body:v.body,own:v.own,buyPrice:+v.buyPrice||0,price:+v.price||0,consignor:v.consignor||'',consignorPhone:v.consignorPhone||'',plate:v.plate||'',partners,expenses:[],note:v.note||'',status:'موجود',date:TODAY,by:me.id};msg='ماشین '+fmtN(n)+' ثبت شد';break}
+      col='cars';data={code:String(n),make:v.make,model:v.model,year:+toEn(v.year)||0,km:+v.km||0,color:v.color,body:v.body,own:v.own,buyPrice:+v.buyPrice||0,price:+v.price||0,consignor:v.consignor||'',consignorPhone:v.consignorPhone||'',plate:v.plate||'',partners,expenses:[],note:v.note||'',status:'موجود',date:TODAY,by:me.id};msg=r=>'ماشین '+fmtN((r&&r.code)||n)+' ثبت شد';break}
     case 'lead':col='clients';data={name:v.name,phone:v.phone,want:v.want,budget:+v.budget||0,yearMin:+toEn(v.yearMin)||0,agent:v.agent||me.id,note:v.note,status:'فعال',date:TODAY,by:me.id};msg='مشتری ثبت شد';break;
     case 'cvisit':{const c=state.cars.find(x=>x.id===v.car);if(!c){toast('ماشین را انتخاب کن');return}col='visits';data={date:v.date||TODAY,time:v.time,car:c.id,carTitle:fmtN(c.code)+' · '+carTitle(c),client:v.client,agent:me.id,note:v.note,result:'برنامه‌ریزی‌شده',by:me.id};msg='ثبت شد';break}
     case 'cdeal':{if(!db){toast('اتصال به سرور برقرار نیست');return}
@@ -2799,8 +2950,7 @@ V.addEventListener('submit',async e=>{
       if(v.method==='نسیه'&&!v.customer){toast('برای نسیه نام مشتری را بنویس');return}
       const p=state.products.find(x=>x.id===v.pid);
       const ok=await write(async()=>{await C('gsales').add({kind:'فروش',date:TODAY,time:nowTime(),pid:p?p.id:'',name:v.name||(p&&p.name)||'',weight:toNum(v.weight),karat:+v.karat||750,rate:+v.rate||0,wage:toNum(v.wage),profit:toNum(v.profit),tax:toNum(v.tax),wageAmt:c.wageAmt,profitAmt:c.profitAmt,taxAmt:c.taxAmt,amount:c.amount,method:v.method,customer:v.customer||'',by:me.id,createdAt:now,...(p&&+p.buyRate?{buyRate:+p.buyRate,...(p.buyWage!==undefined?{buyWage:+p.buyWage}:{})}:{})});
-        if(v.method==='نسیه')await C('ledger').add({name:v.customer,phone:'',amount:c.amount,date:TODAY,note:'خرید طلا',by:me.id,createdAt:now});
-        if(p)await D('products/'+p.id).update({stock:Math.max(0,(+p.stock||0)-1),updatedAt:now})},'فاکتور '+fmtN(c.amount)+' تومان ثبت شد');
+        if(v.method==='نسیه')await C('ledger').add({name:v.customer,phone:'',amount:c.amount,date:TODAY,note:'خرید طلا',by:me.id,createdAt:now})},'فاکتور '+fmtN(c.amount)+' تومان ثبت شد');
       if(ok){resetForm(f);render()}return}
     case 'gbuy':{const w=toNum(v.weight);col='gsales';data={kind:'خرید',date:TODAY,time:nowTime(),name:'طلای کهنه',weight:w,karat:+v.karat||750,rate:+v.rate||0,amount:Math.round(w*(+v.rate||0)*((+v.karat||750)/750)/1000)*1000,customer:v.customer||'',note:v.note||'',by:me.id};if(!data.amount){toast('وزن و نرخ را بنویس');return}msg='خرید '+fmtG(w)+' گرم ثبت شد';break}
     case 'unit':{const no=toEn(v.no);if(state.units.some(u=>toEn(u.no)===no)){toast('این شماره واحد قبلاً ثبت شده');return}
@@ -2812,7 +2962,7 @@ V.addEventListener('submit',async e=>{
       if(sms){const to=[...new Map(state.units.map(u=>payer(u)).filter(p=>normPh(p.phone)).map(p=>[normPh(p.phone),{phone:normPh(p.phone),name:p.name}])).values()];
         try{const r=await smarto.sms.send({ws:ws.id,to,text:v.title+'\n'+v.text,kind:'service',segment:'اطلاعیه'});toast('اطلاعیه برای '+fmtN(r.count||to.length)+' نفر پیامک شد')}catch(e){toast(e.code==='quota'?'سهمیه پیامک این ماه تمام شده':'پیامک فرستاده نشد')}}
       return}
-    case 'listing':{const n=state.listings.reduce((a,l)=>Math.max(a,+l.code||0),100)+1;col='listings';data={code:String(n),deal:v.deal,kind:v.kind,region:v.region,area:+v.area||0,rooms:+v.rooms||0,price:+v.price||0,deposit:+v.deposit||0,rent:+v.rent||0,owner:v.owner,ownerPhone:v.ownerPhone,agent:v.agent||me.id,note:v.note,status:'فعال',date:TODAY,by:me.id};msg='فایل '+fmtN(n)+' ثبت شد';break}
+    case 'listing':{const n=state.listings.reduce((a,l)=>Math.max(a,+l.code||0),100)+1;col='listings';data={code:String(n),deal:v.deal,kind:v.kind,region:v.region,area:+v.area||0,rooms:+v.rooms||0,price:+v.price||0,deposit:+v.deposit||0,rent:+v.rent||0,owner:v.owner,ownerPhone:v.ownerPhone,agent:v.agent||me.id,note:v.note,status:'فعال',date:TODAY,by:me.id};msg=r=>'فایل '+fmtN((r&&r.code)||n)+' ثبت شد';break}
     case 'buyer':col='clients';data={name:v.name,phone:v.phone,want:v.want,kind:v.kind,region:v.region,budget:+v.budget||0,deposit:+v.deposit||0,rent:+v.rent||0,agent:v.agent||me.id,note:v.note,status:'فعال',date:TODAY,by:me.id};msg='مشتری ثبت شد';break;
     case 'visit':{const l=state.listings.find(x=>x.id===v.listing);if(!l){toast('فایل را انتخاب کن');return}col='visits';data={date:v.date||TODAY,time:v.time,listing:l.id,listingTitle:fmtN(l.code)+' · '+lTitle(l),client:v.client,agent:v.agent||me.id,note:v.note,result:'برنامه‌ریزی‌شده',by:me.id};msg='بازدید ثبت شد';break}
     case 'deal':{if(!db){toast('اتصال به سرور برقرار نیست');return}
@@ -2826,19 +2976,22 @@ V.addEventListener('submit',async e=>{
     case 'appt':{
       if(!db){toast('اتصال به سرور برقرار نیست');return}
       const sv=state.services.find(x=>x.id===v.service);
-      const ok=await write(async()=>{let c=state.clients.find(x=>x.name===v.client);let cid=c&&c.id;
-        if(!cid){const ref=await C('clients').add({name:v.client,phone:v.phone||'',note:'',fileNo:isMed()?String(1000+state.clients.length+1):'',createdAt:now});cid=ref.id}
-        await C('appointments').add({date:v.date,time:v.time,clientId:cid,clientName:v.client,serviceId:v.service,serviceName:sv?sv.name:'',staff:v.staff,price:+v.price||(sv?+sv.price:0),status:'رزرو',paid:false,note:'',by:me.id,createdAt:now})},'نوبت ثبت شد');
-      if(ok)resetForm(f);return}
+      const ok=await write(async()=>{let c=clientByPhone(v.phone)||state.clients.find(x=>x.name===v.client);let cid=c&&c.id;
+        if(!cid){const ref=await C('clients').add({name:v.client,phone:normPh(v.phone)||v.phone||'',note:'',fileNo:isMed()?String(1000+state.clients.length+1):'',createdAt:now});cid=ref.id}
+        else if(v.phone&&!c.phone)await D('clients/'+cid).update({phone:normPh(v.phone)||v.phone,updatedAt:now});
+        await C('appointments').add({date:v.date,time:v.time,clientId:cid,clientName:c?c.name:v.client,serviceId:v.service,serviceName:sv?sv.name:'',staff:v.staff,price:+v.price||(sv?+sv.price:0),status:'رزرو',paid:false,note:'',by:me.id,createdAt:now,...(v.force==='on'?{force:true}:{})})},'نوبت ثبت شد');
+      if(ok){ui.apptClash=null;resetForm(f);render()}else if(lastErr&&lastErr.code==='slot_taken'){ui.apptClash=lastErr.data||{};render()}return}
     default:return;
   }
   data.createdAt=now;
   const ok=await write(()=>C(col).add(data),msg);
   if(ok)resetForm(f);
 });
+let lastErr=null;
 async function write(fn,msg){
   if(!db){toast('اتصال به سرور برقرار نیست');return false}
-  try{await fn();toast(msg);return true}catch(err){toast(err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.data&&err.data.error==='multi_needs_pro'?'برای پنل دوم، یکی از پنل‌هایت باید Pro یا VIP باشد':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
+  lastErr=null;
+  try{const r=await fn();toast(typeof msg==='function'?msg(r):msg);return true}catch(err){lastErr=err;toast(err&&err.code==='slot_taken'?'این ساعت با نوبت '+(err.data&&err.data.time||'')+(err.data&&err.data.client?' ('+err.data.client+')':'')+' تداخل دارد':err&&err.code==='preview'?'در حالت نمایش از نگاه همکار چیزی ثبت نمی‌شود':err&&err.code==='login_required'?'اول وارد حسابت شو':err&&err.code==='subscription_expired'?'اشتراک پنل تمام شده؛ اول تمدید کن':err&&err.data&&err.data.error==='multi_needs_pro'?'برای پنل دوم، یکی از پنل‌هایت باید Pro یا VIP باشد':err&&err.code==='permission_denied'?(ws&&ws.example?'این نمونه فقط برای تماشاست':'اجازه این کار را نداری'):'ذخیره نشد، دوباره امتحان کن');return false}
 }
 
 // ---------- boot ----------
@@ -2847,9 +3000,10 @@ function subscribeAccountData(){
   if(reqUnsub){reqUnsub();reqUnsub=null}needReqs=[];
   if(myUid)reqUnsub=db.collection('requests').onSnapshot(snap=>{needReqs=snap.docs.map(d=>({id:d.id,...d.data()}));if(!ws&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('form[data-form=plan]')))render()},()=>{});
 }
+let adminLocked=false, adminTotp=false;
 async function loadAccount(){
   let u={id:null};try{u=await smarto.me()}catch(e){}
-  myUid=u.id||null;myPhone=u.phone||null;myHasPw=!!u.hasPassword;amOwner=!!u.isAdmin;renderAcct();
+  myUid=u.id||null;myPhone=u.phone||null;myHasPw=!!u.hasPassword;amOwner=!!u.isAdmin;adminLocked=!!u.adminLocked;adminTotp=!!u.adminTotp;renderAcct();
 }
 function renderAcct(){const b=document.getElementById('acct');b.hidden=false;b.textContent=myUid?'حساب من':'ورود'}
 render();
@@ -2910,6 +3064,8 @@ function scrAccount(){
     ${myHasPw?'<p class="small muted" style="margin:0">با تغییر رمز، حسابت روی دستگاه‌های دیگر خارج می‌شود.</p>':''}</section>
   <section class="card"><h3>پیوستن به تیم یک کسب‌وکار</h3><p class="small muted" style="margin:0">کد دعوتی را که صاحب کسب‌وکار برایت فرستاده وارد کن. کد فقط برای همان شماره‌ای کار می‌کند که در تیم ثبت شده است.</p>
     <form class="f" data-form="joinws" style="padding:0"><label class="full">کد دعوت<input id="jw-code" name="code" inputmode="numeric" autocomplete="off" placeholder="12345-67890" dir="ltr" required></label><button class="btn full">پیوستن</button></form></section>
+  ${adminLocked?`<section class="card"><h3>ورود دومرحله‌ای مدیر سامانه</h3><p class="small muted" style="margin:0">برای باز شدن پنل مدیریت، کد ۶ رقمی برنامه احراز هویت (مثل Google Authenticator) را بزن. تا ۱۲ ساعت دوباره نمی‌پرسد.</p>
+    <form class="f" data-form="totpverify" style="padding:0"><label class="full">کد ۶ رقمی<input id="tv-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" dir="ltr" required></label><button class="btn full">تأیید</button></form></section>`:''}
   ${amOwner?'<button class="btn" data-admin="1" style="justify-self:start">پنل مدیریت سامانه</button>':''}
   <button class="btn" data-logout="1" style="justify-self:start;background:var(--bad)">خروج از حساب</button>`;
 }

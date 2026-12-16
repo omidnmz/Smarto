@@ -4,6 +4,9 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import pg from 'pg';
+import crypto from 'node:crypto';
+import { challenge, verify } from '../server/pow.js';
+import * as totp from '../server/totp.js';
 
 const DB = process.env.TEST_DATABASE_URL;
 const PORT = 3999;
@@ -16,10 +19,10 @@ before(async () => {
   if (!DB) return;
   const c = new pg.Client({ connectionString: DB });
   await c.connect();
-  await c.query('drop table if exists sessions, otps, invites, users, docs cascade');
+  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity, counters, tombstones cascade');
   await c.end();
   srv = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000' },
+    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000', POW_BITS: '8' },
   });
   srv.stdout.on('data', (d) => { out += d; });
   srv.stderr.on('data', (d) => { out += d; });
@@ -27,16 +30,26 @@ before(async () => {
 });
 after(() => srv?.kill());
 
+function solve(challenge, bits) {
+  for (let n = 0; ; n++) {
+    if (crypto.createHash('sha256').update(`${challenge}:${n}`).digest().readUInt32BE(0) < 2 ** (32 - bits)) return `${challenge}|${n}`;
+  }
+}
+
 class Client {
   cookie = '';
-  async call(method, url, body, { csrf = true } = {}) {
+  async call(method, url, body, { csrf = true, pow = '' } = {}) {
     const headers = { cookie: this.cookie };
     if (body) headers['content-type'] = 'application/json';
     if (csrf) headers['x-smarto'] = '1';
+    if (pow) headers['x-pow'] = pow;
     const r = await fetch(BASE + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
     const set = r.headers.get('set-cookie');
     if (set) this.cookie = set.split(';')[0];
-    return { status: r.status, body: await r.json().catch(() => null) };
+    const out = { status: r.status, body: await r.json().catch(() => null) };
+    // Like the page: solve the server's puzzle and send again.
+    if (r.status === 428 && out.body?.error === 'pow_required' && !pow) return this.call(method, url, body, { csrf, pow: solve(out.body.challenge, out.body.bits) });
+    return out;
   }
   get = (path) => this.call('GET', '/api/col?path=' + encodeURIComponent(path));
   add = (path, data) => this.call('POST', '/api/col', { path, data });
@@ -570,103 +583,384 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   assert.ok(s.id);
 });
 
-test('nobody gets into an account or a business by typing a phone number', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
-  const admin = await adminClient();
+test('receipts open with a signed link and show only what the customer should see', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const owner = new Client();
-  const otpUser = new Client();
-  const attacker = new Client();
-  const staff = new Client();
-  await owner.login('09127770001');
-  const w = await owner.add('workspaces', { name: 'کافه دعوت', type: 'cafe' });
-  const wsId = w.body.id;
+  const stranger = new Client();
+  await owner.login('09125252520');
+  await stranger.login('09125252521');
+  const wsId = (await owner.add('workspaces', { name: 'کافه رسید', type: 'cafe' })).body.id;
   const ws = `workspaces/${wsId}`;
-
-  // An account made by login code has no password; signup must not claim it.
-  const victim = await otpUser.login('09127770002');
-  const code1 = (await admin.call('POST', '/api/admin/invites', {})).body.code;
-  assert.equal((await attacker.call('POST', '/api/auth/signup', { phone: '09127770002', password: 'taken1', code: code1 })).body.error, 'exists');
-  assert.equal((await attacker.call('POST', '/api/auth/login', { phone: '09127770002', password: 'taken1' })).body.error, 'no_account');
-  assert.equal((await otpUser.call('GET', '/api/me')).body.id, victim.id);
-
-  // Someone signs up first with a phone the owner later adds to the team: they are not linked.
-  await attacker.call('POST', '/api/auth/signup', { phone: '09127770003', password: 'sneaky1', code: code1 });
-  const p = await owner.add(`${ws}/people`, { name: 'صندوقدار', role: 'cashier', phone: '09127770003' });
-  assert.equal((await attacker.get(`${ws}/orders`)).status, 403);
-  assert.ok(!(await attacker.get('workspaces')).body.docs.some((x) => x.id === wsId));
-  // Logging in again does not link them either.
-  await attacker.call('POST', '/api/auth/login', { phone: '09127770003', password: 'sneaky1' });
-  assert.equal((await attacker.get(`${ws}/orders`)).status, 403);
-  // Nor can the account link itself by writing to the team.
-  assert.equal((await attacker.patch(`${ws}/people/${p.body.id}`, { uid: 'x' })).status, 403);
-
-  // The owner makes a code for that person; only the owner or GM may.
-  assert.equal((await attacker.call('POST', '/api/invite/staff', { ws: wsId, person: p.body.id })).status, 403);
-  const sc = await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p.body.id });
-  assert.equal(sc.status, 200);
-  assert.match(sc.body.code, /^\d{10}$/);
-  // A code for one person does not work for an account with another phone.
-  assert.equal((await otpUser.call('POST', '/api/invite/accept', { code: sc.body.code })).body.error, 'invite_phone');
-  // The right account joins with it, once.
-  const ok = await attacker.call('POST', '/api/invite/accept', { code: sc.body.code });
-  assert.equal(ok.status, 200);
-  assert.equal(ok.body.ws, wsId);
-  assert.equal((await attacker.get(`${ws}/orders`)).status, 200);
-  assert.equal((await attacker.call('POST', '/api/invite/accept', { code: sc.body.code })).body.error, 'bad_invite');
-  assert.equal((await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p.body.id })).body.error, 'already_joined');
-
-  // A new team member can sign up straight away with the owner's code; a newer code replaces an older one.
-  const p2 = await owner.add(`${ws}/people`, { name: 'گارسون', role: 'waiter', phone: '09127770004' });
-  const old = (await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p2.body.id })).body.code;
-  const fresh = (await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p2.body.id })).body.code;
-  assert.equal((await staff.call('POST', '/api/auth/signup', { phone: '09127770004', password: 'waiter1', code: old })).body.error, 'bad_invite');
-  assert.equal((await staff.call('POST', '/api/auth/signup', { phone: '09127770005', password: 'waiter1', code: fresh })).body.error, 'invite_phone');
-  // A refused code creates no account.
-  assert.equal((await staff.call('POST', '/api/auth/login', { phone: '09127770005', password: 'waiter1' })).body.error, 'no_account');
-  assert.equal((await staff.call('POST', '/api/auth/signup', { phone: '09127770004', password: 'waiter1', code: fresh })).status, 200);
-  assert.equal((await staff.get(`${ws}/orders`)).status, 200);
-
-  // A person without a phone gets no code.
-  const p3 = await owner.add(`${ws}/people`, { name: 'بی‌شماره', role: 'waiter' });
-  assert.equal((await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p3.body.id })).body.error, 'no_phone');
-
-  // Proving the phone with a login code still links the account as before.
-  const p4 = await owner.add(`${ws}/people`, { name: 'آشپز', role: 'kitchen', phone: '09127770006' });
-  const cook = new Client();
-  await cook.login('09127770006');
-  assert.equal((await cook.get(`${ws}/orders`)).status, 200);
-  assert.ok(p4.body.id);
+  const o = (await owner.add(`${ws}/forders`, { date: '2026-12-16', time: '12:30', items: [{ name: 'لاته', qty: 2, price: 120000, cost: 33000 }], pay: 'کارت', paid: true, status: 'ثبت‌شده' })).body.id;
+  const r = await owner.call('POST', '/api/receipt', { path: `${ws}/forders/${o}` });
+  assert.equal(r.status, 200);
+  assert.match(r.body.url, /^\/r\//);
+  const page = await fetch(BASE + r.body.url);
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.ok(html.includes('کافه رسید') && html.includes('لاته') && html.includes('۲۴۰٬۰۰۰'));
+  assert.ok(!html.includes('33000') && !html.includes('۳۳٬۰۰۰'));
+  // A changed link, someone else's receipt, or another kind of record does not open.
+  assert.equal((await fetch(BASE + r.body.url.slice(0, -2) + 'xx')).status, 404);
+  assert.equal((await stranger.call('POST', '/api/receipt', { path: `${ws}/forders/${o}` })).status, 403);
+  assert.equal((await owner.call('POST', '/api/receipt', { path: `${ws}/salaries/${o}` })).status, 400);
+  // Once the order is deleted, the link stops working.
+  await owner.call('DELETE', '/api/doc?path=' + encodeURIComponent(`${ws}/forders/${o}`));
+  assert.equal((await fetch(BASE + r.body.url)).status, 404);
 });
 
-test('staff pay is visible only to the owner, the GM and the person themselves', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+test('open pages fetch only what changed since their last read', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const owner = new Client();
-  const gm = new Client();
-  const stylist = new Client();
-  const reception = new Client();
-  await owner.login('09128880001');
-  const w = await owner.add('workspaces', { name: 'سالن حقوق', type: 'salon' });
-  const ws = `workspaces/${w.body.id}`;
-  await owner.add(`${ws}/people`, { name: 'مدیر کل', role: 'gm', phone: '09128880002', payType: 'حقوق ماهانه', pay: 30000000 });
-  await owner.add(`${ws}/people`, { name: 'آرایشگر', role: 'staff', phone: '09128880003', payType: 'درصدی', pay: 40, commission: 40 });
-  await owner.add(`${ws}/people`, { name: 'پذیرش', role: 'reception', phone: '09128880004', payType: 'حقوق ماهانه', pay: 15000000 });
-  await gm.login('09128880002');
-  await stylist.login('09128880003');
-  await reception.login('09128880004');
-  const byName = async (c) => Object.fromEntries((await c.get(`${ws}/people`)).body.docs.map((d) => [d.data.name, d.data]));
+  const stranger = new Client();
+  await owner.login('09126464640');
+  await stranger.login('09126464641');
+  const ws = `workspaces/${(await owner.add('workspaces', { name: 'کافه تغییرات', type: 'cafe' })).body.id}`;
+  const col = `${ws}/notices`;
+  const read = (since) => owner.call('GET', `/api/col?path=${encodeURIComponent(col)}&since=${since}`);
+  const a = (await owner.add(col, { title: 'یک' })).body.id;
+  const b = (await owner.add(col, { title: 'دو' })).body.id;
 
-  for (const c of [owner, gm]) {
-    const all = await byName(c);
-    assert.equal(all['پذیرش'].pay, 15000000);
-    assert.equal(all['آرایشگر'].commission, 40);
-  }
-  const s = await byName(stylist);
-  assert.equal(s['آرایشگر'].commission, 40);
-  assert.equal(s['پذیرش'].pay, undefined);
-  assert.equal(s['مدیر کل'].payType, undefined);
-  assert.equal(s['پذیرش'].name, 'پذیرش');
-  const r = await byName(reception);
-  assert.equal(r['پذیرش'].pay, 15000000);
-  assert.equal(r['آرایشگر'].commission, undefined);
-  assert.equal(r['آرایشگر'].pay, undefined);
+  const first = (await read(0)).body;
+  assert.equal(first.full, true);
+  assert.equal(first.docs.length, 2);
+  // Nothing changed yet: the cursor is a few seconds back, so the last writes may come again, but nothing else.
+  await new Promise((r) => setTimeout(r, 30));
+  const old = Date.now() - 60000;
+  assert.equal((await read(old)).body.full, false);
+
+  const cursor = Date.now();
+  await owner.patch(`${col}/${a}`, { title: 'یک‌ویرایش' });
+  assert.equal((await owner.call('DELETE', '/api/doc?path=' + encodeURIComponent(`${col}/${b}`))).status, 200);
+  const c = (await owner.add(col, { title: 'سه' })).body.id;
+  const delta = (await read(cursor)).body;
+  assert.equal(delta.full, false);
+  assert.deepEqual(delta.docs.map((d) => d.id).sort(), [a, c].sort());
+  assert.deepEqual(delta.deleted, [b]);
+  assert.equal(delta.docs.find((d) => d.id === a).data.title, 'یک‌ویرایش');
+  // A very old cursor gets everything again; outsiders still get nothing.
+  assert.equal((await read(1)).body.full, true);
+  assert.equal((await stranger.call('GET', `/api/col?path=${encodeURIComponent(col)}&since=${cursor}`)).status, 403);
+});
+
+test('a specialist cannot get two appointments at the same time', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  await owner.login('09129191910');
+  const ws = `workspaces/${(await owner.add('workspaces', { name: 'سالن تداخل', type: 'salon' })).body.id}`;
+  const color = (await owner.add(`${ws}/services`, { name: 'رنگ مو', price: 2500000, dur: 120 })).body.id;
+  const cut = (await owner.add(`${ws}/services`, { name: 'کوتاهی', price: 450000 })).body.id;
+  const base = { date: '2030-01-05', staff: 'p1', status: 'رزرو', clientName: 'مینا' };
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, time: '10:00', serviceId: color })).status, 200);
+  // Colour takes two hours, so 11:30 is taken but 12:00 is free; a cut is 30 minutes by default.
+  const clash = await owner.add(`${ws}/appointments`, { ...base, time: '11:30', serviceId: cut, clientName: 'سارا' });
+  assert.equal(clash.status, 409);
+  assert.equal(clash.body.error, 'slot_taken');
+  assert.equal(clash.body.time, '10:00');
+  assert.equal(clash.body.client, 'مینا');
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, time: '09:30', serviceId: cut })).status, 200);
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, time: '09:45', serviceId: cut })).status, 409);
+  const noon = await owner.add(`${ws}/appointments`, { ...base, time: '12:00', serviceId: cut });
+  assert.equal(noon.status, 200);
+  // Another specialist, or a cancelled appointment, does not clash.
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, staff: 'p2', time: '10:00', serviceId: cut })).status, 200);
+  const late = await owner.add(`${ws}/appointments`, { ...base, time: '13:00', serviceId: cut, status: 'لغو' });
+  assert.equal(late.status, 200);
+  // Moving one onto a taken time is refused; a deliberate double-booking goes through with force.
+  assert.equal((await owner.patch(`${ws}/appointments/${noon.body.id}`, { time: '10:30' })).status, 409);
+  assert.equal((await owner.patch(`${ws}/appointments/${noon.body.id}`, { note: 'ok' })).status, 200);
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, time: '11:00', serviceId: cut, force: true })).status, 200);
+  const all = (await owner.get(`${ws}/appointments`)).body.docs;
+  assert.ok(all.every((d) => !('force' in d.data)));
+});
+
+test('sales are priced and taken off the shelf on the server, and running numbers never repeat', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const till = new Client();
+  await owner.login('09127878780');
+  await till.login('09127878781');
+  const ws = `workspaces/${(await owner.add('workspaces', { name: 'مغازه فروش', type: 'retail' })).body.id}`;
+  await owner.add(`${ws}/people`, { name: 'صندوق', role: 'cashier', phone: '09127878781' });
+  await till.login('09127878781');
+  const pid = (await owner.add(`${ws}/products`, { name: 'شامپو', price: 50000, cost: 30000, stock: 10 })).body.id;
+  const stock = async () => (await owner.get(`${ws}/products`)).body.docs.find((d) => d.id === pid).data.stock;
+
+  // The price comes from the product list, not from the browser.
+  const s1 = await till.add(`${ws}/rsales`, { items: [{ pid, qty: 2, price: 1 }], amount: 2, method: 'نقد' });
+  assert.equal(s1.status, 200);
+  let sale = (await owner.get(`${ws}/rsales`)).body.docs.find((d) => d.id === s1.body.id).data;
+  assert.equal(sale.amount, 100000);
+  assert.equal(sale.items[0].price, 50000);
+  assert.equal(await stock(), 8);
+
+  // Two tills selling at once both count.
+  await Promise.all([1, 2, 3, 4].map(() => till.add(`${ws}/rsales`, { items: [{ pid, qty: 1 }], method: 'نقد' })));
+  assert.equal(await stock(), 4);
+
+  // Selling more than is on the shelf stops at zero, and deleting the sale gives back only what it took.
+  const big = await till.add(`${ws}/rsales`, { items: [{ pid, qty: 6 }], method: 'نقد' });
+  assert.equal(await stock(), 0);
+  assert.equal((await owner.call('DELETE', '/api/doc?path=' + encodeURIComponent(`${ws}/rsales/${big.body.id}`))).status, 200);
+  assert.equal(await stock(), 4);
+
+  // The amount of a recorded sale cannot be edited, and a sale with nothing in it is refused.
+  await owner.patch(`${ws}/rsales/${s1.body.id}`, { amount: 1, note: 'ok' });
+  sale = (await owner.get(`${ws}/rsales`)).body.docs.find((d) => d.id === s1.body.id).data;
+  assert.equal(sale.amount, 100000);
+  assert.equal(sale.note, 'ok');
+  assert.equal((await till.add(`${ws}/rsales`, { items: [], amount: 0, method: 'نقد' })).status, 400);
+  // A client cannot plant a record of stock taken.
+  const fake = await till.add(`${ws}/rsales`, { amount: 5000, method: 'نقد', stockOut: { [pid]: 50 } });
+  assert.equal((await owner.call('DELETE', '/api/doc?path=' + encodeURIComponent(`${ws}/rsales/${fake.body.id}`))).status, 200);
+  assert.equal(await stock(), 4);
+});
+
+test('online-shop orders give stock back when cancelled, and gold invoices are worked out on the server', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  await owner.login('09127878782');
+  const shop = `workspaces/${(await owner.add('workspaces', { name: 'شاپ', type: 'shop' })).body.id}`;
+  const pid = (await owner.add(`${shop}/products`, { name: 'کیف', price: 200000, stock: 5 })).body.id;
+  const stock = async () => (await owner.get(`${shop}/products`)).body.docs.find((d) => d.id === pid).data.stock;
+  const o = await owner.add(`${shop}/sorders`, { items: [{ pid, qty: 2 }], fee: 30000, status: 'جدید', customer: 'سارا' });
+  assert.equal(await stock(), 3);
+  const order = `${shop}/sorders/${o.body.id}`;
+  await owner.patch(order, { status: 'لغو' });
+  assert.equal(await stock(), 5);
+  await owner.patch(order, { status: 'لغو' });
+  assert.equal(await stock(), 5);
+  await owner.patch(order, { status: 'جدید' });
+  assert.equal(await stock(), 3);
+
+  const jeweler = new Client();
+  await jeweler.login('09127878783');
+  const gold = `workspaces/${(await jeweler.add('workspaces', { name: 'طلا', type: 'gold' })).body.id}`;
+  const gid = (await jeweler.add(`${gold}/products`, { name: 'النگو', weight: 10, karat: 750, stock: 1, buyRate: 4000000 })).body.id;
+  const g = await jeweler.add(`${gold}/gsales`, { kind: 'فروش', pid: gid, weight: 10, karat: 750, rate: 5000000, wage: 10, profit: 7, tax: 10, amount: 1, method: 'نقد' });
+  const inv = (await jeweler.get(`${gold}/gsales`)).body.docs.find((d) => d.id === g.body.id).data;
+  // 50,000,000 metal + 5,000,000 wage + 3,850,000 profit + 885,000 tax
+  assert.equal(inv.amount, 59735000);
+  assert.equal(inv.buyRate, 4000000);
+  assert.equal((await jeweler.get(`${gold}/products`)).body.docs[0].data.stock, 0);
+
+  // Repair receipts get the next number from the server, even when two are made at once.
+  const fixer = new Client();
+  await fixer.login('09127878784');
+  const rep = `workspaces/${(await fixer.add('workspaces', { name: 'تعمیر', type: 'repair' })).body.id}`;
+  const codes = (await Promise.all([1, 2, 3].map(() => fixer.add(`${rep}/jobs`, { code: '1001', customer: 'x' })))).map((r) => r.body.code);
+  assert.deepEqual(codes.sort(), ['1001', '1002', '1003']);
+});
+
+test('pilot numbers count sign-ups, first records and weekly use', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const admin = await adminClient();
+  const owner = new Client();
+  const staff = new Client();
+  await owner.login('09125656560');
+  await staff.login('09125656561');
+  const before = (await admin.call('GET', '/api/admin/metrics')).body;
+  const ws = (await owner.add('workspaces', { name: 'کافه سنجش', type: 'cafe' })).body.id;
+  await owner.add(`workspaces/${ws}/people`, { name: 'کارمند', role: 'cashier', phone: '09125656561' });
+  // Only the owner set things up so far: the panel has no real use yet.
+  let m = (await admin.call('GET', '/api/admin/metrics')).body;
+  let b = m.businesses.find((x) => x.id === ws);
+  assert.equal(b.used, false);
+  assert.equal(m.funnel.madeBusiness, before.funnel.madeBusiness + 1);
+  assert.equal(m.funnel.firstRecord, before.funnel.firstRecord);
+
+  // The staff member signs in again (to be linked) and records an order.
+  await staff.login('09125656561');
+  assert.equal((await staff.add(`workspaces/${ws}/orders`, { items: [], total: 0 })).status, 200);
+  m = (await admin.call('GET', '/api/admin/metrics')).body;
+  b = m.businesses.find((x) => x.id === ws);
+  assert.equal(b.used, true);
+  assert.equal(b.days7, 1);
+  assert.equal(b.people28, 2);
+  assert.equal(b.writes28, 2);
+  assert.equal(m.funnel.firstRecord, before.funnel.firstRecord + 1);
+  assert.equal(m.weeks.length, 8);
+  assert.ok(m.weeks[0].businesses >= 1);
+  assert.ok(m.staff.joined >= 1 && m.staff.activeWeek >= 1);
+  // Samples are not counted, and only the admin can see this.
+  assert.ok(!m.businesses.some((x) => x.name === '' && x.type === ''));
+  assert.equal((await owner.call('GET', '/api/admin/metrics')).status, 403);
+});
+
+test('the admin can turn on a code from an authenticator app, and admin actions are logged', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const admin = await adminClient();
+  const owner = new Client();
+  const stranger = new Client();
+  await owner.login('09123434340');
+  await stranger.login('09123434341');
+  const ws = (await owner.add('workspaces', { name: 'لاگ ادمین', type: 'cafe' })).body.id;
+
+  // Others cannot use these routes or read the log.
+  assert.equal((await stranger.call('GET', '/api/admin/log')).status, 403);
+  assert.equal((await stranger.call('POST', '/api/admin/totp/setup', {})).status, 403);
+
+  // Turning it on: a secret, then one code from the app. A wrong code changes nothing.
+  const s = await admin.call('POST', '/api/admin/totp/setup', {});
+  assert.equal(s.status, 200);
+  assert.match(s.body.url, /^otpauth:\/\/totp\//);
+  assert.equal((await admin.call('POST', '/api/admin/totp/enable', { code: '000000' })).status, 400);
+  assert.equal((await admin.call('POST', '/api/admin/totp/enable', { code: totp.codeAt(s.body.secret) })).status, 200);
+  // The session that turned it on stays open.
+  assert.equal((await admin.call('GET', '/api/admin/overview')).status, 200);
+
+  // A new sign-in on the admin phone is locked until the code is typed.
+  const fresh = new Client();
+  const me = await fresh.login(ADMIN);
+  assert.equal(me.isAdmin, false);
+  assert.equal((await fresh.call('GET', '/api/me')).body.adminLocked, true);
+  assert.equal((await fresh.call('GET', '/api/admin/overview')).body.error, 'totp_required');
+  assert.equal((await fresh.get(`workspaces/${ws}/orders`)).status, 403);
+  assert.equal((await fresh.call('POST', '/api/admin/totp/verify', { code: '123' })).status, 400);
+  assert.equal((await fresh.call('POST', '/api/admin/totp/verify', { code: totp.codeAt(s.body.secret) })).status, 200);
+  assert.equal((await fresh.call('GET', '/api/me')).body.adminLocked, false);
+  assert.equal((await fresh.call('GET', '/api/admin/overview')).status, 200);
+
+  // Changes to someone else's business, and account actions, go in the log.
+  assert.equal((await fresh.patch(`workspaces/${ws}`, { plan: 'pro' })).status, 200);
+  const sid = (await fresh.call('GET', '/api/admin/overview')).body.users.find((u) => u.phone === '09123434341')?.id;
+  assert.equal((await fresh.call('POST', '/api/admin/user', { id: sid, blocked: true })).status, 200);
+  const log = (await fresh.call('GET', '/api/admin/log')).body.items;
+  const actions = log.map((x) => x.action);
+  for (const a of ['totp_enabled', 'totp_failed', 'totp_login', 'update']) assert.ok(actions.includes(a), a);
+  assert.equal(log.find((x) => x.action === 'update').target, `workspaces/${ws}`);
+  assert.equal(log.find((x) => x.action === 'update').detail.plan, 'pro');
+  assert.ok(actions.includes('block_user'));
+
+  // Turning it off needs a code too, so the other tests' admin session is as before.
+  assert.equal((await admin.call('POST', '/api/admin/totp/disable', { code: '000000' })).status, 400);
+  assert.equal((await admin.call('POST', '/api/admin/totp/disable', { code: totp.codeAt(s.body.secret) })).status, 200);
+});
+
+test('the puzzle check refuses missing, wrong, expired and reused answers', () => {
+  const c = challenge(Date.now()).challenge;
+  assert.equal(verify('', 12), false);
+  assert.equal(verify(`${c}|abc`, 12), false);
+  const ans = solve(c, 12);
+  assert.equal(verify(ans, 12), true);
+  assert.equal(verify(ans, 12), false); // only once
+  const forged = ans.replace(/\.[^.|]+\|/, '.AAAAAAAAAAAAAAAAAAAAAA|');
+  assert.equal(verify(forged, 12), false);
+  const old = solve(challenge(Date.now() - 10 * 60 * 1000).challenge, 12);
+  assert.equal(verify(old, 12), false);
+  assert.equal(verify('', 0), true);
+});
+
+test('sign-up, login codes and public forms need the puzzle solved', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const r = await fetch(`${BASE}/api/auth/request`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-smarto': '1' }, body: JSON.stringify({ phone: '09125550101' }) });
+  assert.equal(r.status, 428);
+  const j = await r.json();
+  assert.equal(j.error, 'pow_required');
+  assert.equal(j.bits, 8);
+  const ok = await new Client().call('POST', '/api/auth/request', { phone: '09125550101' });
+  assert.equal(ok.status, 200);
+  const pub = await fetch(`${BASE}/api/public/nope/join`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-smarto': '1' }, body: '{}' });
+  assert.equal(pub.status, 428);
+});
+
+test('the owner downloads all their data as Excel or JSON', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const staff = new Client();
+  await owner.login('09126440001');
+  const w = await owner.add('workspaces', { name: 'کافه خروجی', type: 'cafe' });
+  const ws = `workspaces/${w.body.id}`;
+  await owner.add(`${ws}/people`, { name: 'گارسون', role: 'waiter', phone: '09126440002' });
+  await owner.add(`${ws}/menu`, { name: 'لاته <ویژه> & "داغ"', price: 85000 });
+  await owner.add(`${ws}/forders`, { items: [{ name: 'لاته', qty: 2, price: 85000 }], paid: true });
+  await staff.login('09126440002');
+  const get = (c, f = '') => fetch(`${BASE}/api/export?ws=${w.body.id}${f}`, { headers: { cookie: c.cookie } });
+
+  const x = await get(owner);
+  assert.equal(x.status, 200);
+  assert.match(x.headers.get('content-type'), /spreadsheetml/);
+  assert.match(x.headers.get('content-disposition'), /\.xlsx"/);
+  const buf = Buffer.from(await x.arrayBuffer());
+  assert.equal(buf.subarray(0, 2).toString(), 'PK');
+  const text = buf.toString('utf8');
+  assert.ok(text.includes('لاته &lt;ویژه&gt; &amp; &quot;داغ&quot;'));
+  assert.ok(text.includes('name="منو"'));
+
+  const j = await (await get(owner, '&format=json')).json();
+  assert.equal(j.workspace.name, 'کافه خروجی');
+  assert.equal(j.collections.menu[0].price, 85000);
+  assert.equal(j.collections.forders.length, 1);
+
+  assert.equal((await get(staff)).status, 403);
+  assert.equal((await get(new Client())).status, 401);
+  assert.equal((await fetch(`${BASE}/api/export?ws=salon1`, { headers: { cookie: owner.cookie } })).status, 403);
+});
+
+test('records carry the name of whoever is signed in', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const cashier = new Client();
+  const me = await owner.login('09126550001');
+  const w = await owner.add('workspaces', { name: 'کافه نویسنده', type: 'cafe' });
+  const ws = `workspaces/${w.body.id}`;
+  const op = await owner.add(`${ws}/people`, { name: 'مالک', role: 'owner', uid: me.id });
+  const cp = await owner.add(`${ws}/people`, { name: 'صندوقدار', role: 'cashier', phone: '09126550002' });
+  await cashier.login('09126550002');
+  // The owner cannot record an order in the cashier's name, nor the cashier in the owner's.
+  const a = await owner.add(`${ws}/forders`, { status: 'جدید', items: [], by: cp.body.id });
+  const b = await cashier.add(`${ws}/forders`, { status: 'جدید', items: [], by: op.body.id });
+  const t = await cashier.add(`${ws}/tasks`, { title: 'x', from: op.body.id, to: op.body.id });
+  const byId = async (col) => Object.fromEntries((await owner.get(`${ws}/${col}`)).body.docs.map((d) => [d.id, d.data]));
+  const orders = await byId('forders');
+  assert.equal(orders[a.body.id].by, op.body.id);
+  assert.equal(orders[b.body.id].by, cp.body.id);
+  assert.equal((await byId('tasks'))[t.body.id].from, cp.body.id);
+  // And cannot rewrite it later.
+  await cashier.patch(`${ws}/forders/${a.body.id}`, { by: cp.body.id, status: 'آماده' });
+  const after = (await byId('forders'))[a.body.id];
+  assert.equal(after.by, op.body.id);
+  assert.equal(after.status, 'آماده');
+});
+
+test('every change is kept in the history, and deleted records come back', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const cashier = new Client();
+  const admin = await adminClient();
+  await owner.login('09126660001');
+  const w = await owner.add('workspaces', { name: 'سوپر تاریخچه', type: 'retail' });
+  const wsId = w.body.id;
+  const ws = `workspaces/${wsId}`;
+  await owner.add(`${ws}/people`, { name: 'فروشنده', role: 'seller', phone: '09126660002' });
+  await cashier.login('09126660002');
+  const s = await cashier.add(`${ws}/rsales`, { amount: 100, method: 'نقد' });
+  // What was sold is fixed once recorded (the server prices sales), so the change is to the note.
+  await cashier.patch(`${ws}/rsales/${s.body.id}`, { note: 'مشتری ثابت' });
+  await owner.call('DELETE', `/api/doc?path=${ws}/rsales/${s.body.id}`);
+  assert.equal((await owner.get(`${ws}/rsales`)).body.docs.length, 0);
+
+  const h = (await owner.call('GET', `/api/history?ws=${wsId}&col=rsales`)).body.items;
+  assert.deepEqual(h.map((x) => x.op), ['delete', 'update', 'add']);
+  assert.equal(h[1].before.note, undefined);
+  assert.equal(h[1].after.note, 'مشتری ثابت');
+  assert.equal(h[1].byPhone, '09126660002');
+  assert.equal(h[0].before.amount, 100);
+  // Staff do not read the history or restore.
+  assert.equal((await cashier.call('GET', `/api/history?ws=${wsId}`)).status, 403);
+  assert.equal((await cashier.call('POST', '/api/history/restore', { ws: wsId, id: h[0].id })).status, 403);
+  // The owner brings the sale back, once.
+  assert.equal((await owner.call('POST', '/api/history/restore', { ws: wsId, id: h[0].id })).status, 200);
+  const back = (await owner.get(`${ws}/rsales`)).body.docs;
+  assert.equal(back.length, 1);
+  assert.equal(back[0].id, s.body.id);
+  assert.equal(back[0].data.amount, 100);
+  assert.equal(back[0].data.note, 'مشتری ثابت');
+  assert.equal((await owner.call('POST', '/api/history/restore', { ws: wsId, id: h[0].id })).body.error, 'already_restored');
+  // Strangers see nothing.
+  assert.equal((await new Client().call('GET', `/api/history?ws=${wsId}`)).status, 404);
+
+  // Deleting the whole business hides it, but the admin can bring it back with everything in it.
+  assert.equal((await owner.call('DELETE', `/api/doc?path=${ws}`)).status, 200);
+  assert.ok(!(await owner.get('workspaces')).body.docs.some((x) => x.id === wsId));
+  assert.equal((await cashier.get(`${ws}/rsales`)).status, 403);
+  assert.equal((await owner.add(`${ws}/rsales`, { amount: 1 })).status, 403);
+  const row = (await admin.call('GET', '/api/admin/overview')).body.workspaces.find((x) => x.id === wsId);
+  assert.equal(row.deleted, true);
+  // The owner cannot undelete it themselves.
+  assert.equal((await owner.patch(ws, { deletedAt: null })).status, 404);
+  await admin.patch(ws, { deletedAt: null, deletedBy: null });
+  assert.ok((await owner.get('workspaces')).body.docs.some((x) => x.id === wsId));
+  assert.equal((await owner.get(`${ws}/rsales`)).body.docs.length, 1);
 });
 
 test('the server enforces what each role may do with records', { skip: !DB && 'TEST_DATABASE_URL not set' }, async (t) => {
@@ -772,4 +1066,103 @@ test('the server enforces what each role may do with records', { skip: !DB && 'T
     await b.owner.patch(`${b.ws}/payments/${pay.body.id}`, { confirmed: true });
     assert.equal((await row()).confirmed, true);
   });
+});
+
+test('nobody gets into an account or a business by typing a phone number', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const admin = await adminClient();
+  const owner = new Client();
+  const otpUser = new Client();
+  const attacker = new Client();
+  const staff = new Client();
+  await owner.login('09127770001');
+  const w = await owner.add('workspaces', { name: 'کافه دعوت', type: 'cafe' });
+  const wsId = w.body.id;
+  const ws = `workspaces/${wsId}`;
+
+  // An account made by login code has no password; signup must not claim it.
+  const victim = await otpUser.login('09127770002');
+  const code1 = (await admin.call('POST', '/api/admin/invites', {})).body.code;
+  assert.equal((await attacker.call('POST', '/api/auth/signup', { phone: '09127770002', password: 'taken1', code: code1 })).body.error, 'exists');
+  assert.equal((await attacker.call('POST', '/api/auth/login', { phone: '09127770002', password: 'taken1' })).body.error, 'no_account');
+  assert.equal((await otpUser.call('GET', '/api/me')).body.id, victim.id);
+
+  // Someone signs up first with a phone the owner later adds to the team: they are not linked.
+  await attacker.call('POST', '/api/auth/signup', { phone: '09127770003', password: 'sneaky1', code: code1 });
+  const p = await owner.add(`${ws}/people`, { name: 'صندوقدار', role: 'cashier', phone: '09127770003' });
+  assert.equal((await attacker.get(`${ws}/orders`)).status, 403);
+  assert.ok(!(await attacker.get('workspaces')).body.docs.some((x) => x.id === wsId));
+  // Logging in again does not link them either.
+  await attacker.call('POST', '/api/auth/login', { phone: '09127770003', password: 'sneaky1' });
+  assert.equal((await attacker.get(`${ws}/orders`)).status, 403);
+  // Nor can the account link itself by writing to the team.
+  assert.equal((await attacker.patch(`${ws}/people/${p.body.id}`, { uid: 'x' })).status, 403);
+
+  // The owner makes a code for that person; only the owner or GM may.
+  assert.equal((await attacker.call('POST', '/api/invite/staff', { ws: wsId, person: p.body.id })).status, 403);
+  const sc = await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p.body.id });
+  assert.equal(sc.status, 200);
+  assert.match(sc.body.code, /^\d{10}$/);
+  // A code for one person does not work for an account with another phone.
+  assert.equal((await otpUser.call('POST', '/api/invite/accept', { code: sc.body.code })).body.error, 'invite_phone');
+  // The right account joins with it, once.
+  const ok = await attacker.call('POST', '/api/invite/accept', { code: sc.body.code });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.ws, wsId);
+  assert.equal((await attacker.get(`${ws}/orders`)).status, 200);
+  assert.equal((await attacker.call('POST', '/api/invite/accept', { code: sc.body.code })).body.error, 'bad_invite');
+  assert.equal((await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p.body.id })).body.error, 'already_joined');
+
+  // A new team member can sign up straight away with the owner's code; a newer code replaces an older one.
+  const p2 = await owner.add(`${ws}/people`, { name: 'گارسون', role: 'waiter', phone: '09127770004' });
+  const old = (await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p2.body.id })).body.code;
+  const fresh = (await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p2.body.id })).body.code;
+  assert.equal((await staff.call('POST', '/api/auth/signup', { phone: '09127770004', password: 'waiter1', code: old })).body.error, 'bad_invite');
+  assert.equal((await staff.call('POST', '/api/auth/signup', { phone: '09127770005', password: 'waiter1', code: fresh })).body.error, 'invite_phone');
+  // A refused code creates no account.
+  assert.equal((await staff.call('POST', '/api/auth/login', { phone: '09127770005', password: 'waiter1' })).body.error, 'no_account');
+  assert.equal((await staff.call('POST', '/api/auth/signup', { phone: '09127770004', password: 'waiter1', code: fresh })).status, 200);
+  assert.equal((await staff.get(`${ws}/orders`)).status, 200);
+
+  // A person without a phone gets no code.
+  const p3 = await owner.add(`${ws}/people`, { name: 'بی‌شماره', role: 'waiter' });
+  assert.equal((await owner.call('POST', '/api/invite/staff', { ws: wsId, person: p3.body.id })).body.error, 'no_phone');
+
+  // Proving the phone with a login code still links the account as before.
+  const p4 = await owner.add(`${ws}/people`, { name: 'آشپز', role: 'kitchen', phone: '09127770006' });
+  const cook = new Client();
+  await cook.login('09127770006');
+  assert.equal((await cook.get(`${ws}/orders`)).status, 200);
+  assert.ok(p4.body.id);
+});
+
+test('staff pay is visible only to the owner, the GM and the person themselves', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const gm = new Client();
+  const stylist = new Client();
+  const reception = new Client();
+  await owner.login('09128880001');
+  const w = await owner.add('workspaces', { name: 'سالن حقوق', type: 'salon' });
+  const ws = `workspaces/${w.body.id}`;
+  await owner.add(`${ws}/people`, { name: 'مدیر کل', role: 'gm', phone: '09128880002', payType: 'حقوق ماهانه', pay: 30000000 });
+  await owner.add(`${ws}/people`, { name: 'آرایشگر', role: 'staff', phone: '09128880003', payType: 'درصدی', pay: 40, commission: 40 });
+  await owner.add(`${ws}/people`, { name: 'پذیرش', role: 'reception', phone: '09128880004', payType: 'حقوق ماهانه', pay: 15000000 });
+  await gm.login('09128880002');
+  await stylist.login('09128880003');
+  await reception.login('09128880004');
+  const byName = async (c) => Object.fromEntries((await c.get(`${ws}/people`)).body.docs.map((d) => [d.data.name, d.data]));
+
+  for (const c of [owner, gm]) {
+    const all = await byName(c);
+    assert.equal(all['پذیرش'].pay, 15000000);
+    assert.equal(all['آرایشگر'].commission, 40);
+  }
+  const s = await byName(stylist);
+  assert.equal(s['آرایشگر'].commission, 40);
+  assert.equal(s['پذیرش'].pay, undefined);
+  assert.equal(s['مدیر کل'].payType, undefined);
+  assert.equal(s['پذیرش'].name, 'پذیرش');
+  const r = await byName(reception);
+  assert.equal(r['پذیرش'].pay, 15000000);
+  assert.equal(r['آرایشگر'].commission, undefined);
+  assert.equal(r['آرایشگر'].pay, undefined);
 });

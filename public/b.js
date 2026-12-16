@@ -23,11 +23,13 @@
 
   let tt;
   const toast = (m) => { const t = document.getElementById('toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 2600); };
-  async function post(path, body) {
+  async function post(path, body, pow) {
     const r = await fetch('/api/public/' + encodeURIComponent(key) + '/' + path, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-smarto': '1' }, body: JSON.stringify(body),
+      method: 'POST', headers: { 'content-type': 'application/json', 'x-smarto': '1', ...(pow ? { 'x-pow': pow } : {}) }, body: JSON.stringify(body),
     });
     const j = await r.json().catch(() => ({}));
+    // The server may ask for a small puzzle first (server/pow.js); solve it and send again.
+    if (r.status === 428 && j.error === 'pow_required' && !pow && window.smartoPow) return post(path, body, await window.smartoPow(j.challenge, j.bits));
     if (!r.ok) { const e = new Error(j.error || 'error'); e.code = r.status === 429 ? 'too_many' : j.error; throw e; }
     return j;
   }
