@@ -1247,6 +1247,49 @@ test('deleting from the panel works even when the request says JSON without a bo
   assert.equal(bad.status, 400);
 });
 
+test('closing the till: the server works out what should be in the drawer', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const cashier = new Client();
+  const waiter = new Client();
+  await owner.login('09125550701');
+  const w = await owner.add('workspaces', { name: 'کافه صندوق', type: 'cafe' });
+  const ws = `workspaces/${w.body.id}`;
+  await owner.add(`${ws}/people`, { name: 'صندوقدار', role: 'cashier', phone: '09125550702' });
+  await owner.add(`${ws}/people`, { name: 'گارسون', role: 'waiter', phone: '09125550703' });
+  await cashier.login('09125550702');
+  await waiter.login('09125550703');
+  const day = new Date(Date.now() + 3.5 * 3600e3).toISOString().slice(0, 10);
+  const order = (items, extra) => owner.add(`${ws}/forders`, { date: day, items, status: 'تحویل‌شده', ...extra });
+  await order([{ name: 'لاته', qty: 2, price: 100000 }], { paid: true, pay: 'نقد' });
+  await order([{ name: 'کیک', qty: 1, price: 150000 }], { paid: true, pay: 'کارت' });
+  await order([{ name: 'آب', qty: 1, price: 20000 }], { paid: false });
+  await order([{ name: 'چای', qty: 1, price: 50000 }], { paid: true, pay: 'نقد', status: 'لغو' });
+  await order([{ name: 'دمنوش', qty: 1, price: 30000 }], { paid: true, pay: 'نقد', date: '2020-01-01' });
+
+  // A waiter does not close the till; the cashier does, and cannot make up the numbers.
+  assert.equal((await waiter.add(`${ws}/closings`, { counted: 1 })).status, 403);
+  const c = await cashier.add(`${ws}/closings`, { date: day, counted: 190000, expected: { 'نقد': 190000 }, diff: 0, note: 'کم بود' });
+  assert.equal(c.status, 200);
+  const row = (await owner.get(`${ws}/closings`)).body.docs[0].data;
+  assert.deepEqual(row.expected, { 'نقد': 200000, 'کارت': 150000 });
+  assert.equal(row.cash, 200000);
+  assert.equal(row.counted, 190000);
+  assert.equal(row.diff, -10000);
+  assert.equal(row.total, 350000);
+  assert.equal(row.count, 2);
+  assert.equal(row.note, 'کم بود');
+  // Fixed once made; only a manager deletes it. Old days cannot be closed.
+  assert.equal((await cashier.patch(`${ws}/closings/${c.body.id}`, { counted: 200000 })).status, 403);
+  assert.equal((await cashier.call('DELETE', `/api/doc?path=${ws}/closings/${c.body.id}`)).status, 403);
+  assert.equal((await cashier.add(`${ws}/closings`, { date: '2020-01-01', counted: 30000 })).status, 400);
+  assert.equal((await owner.call('DELETE', `/api/doc?path=${ws}/closings/${c.body.id}`)).status, 200);
+  // Businesses without a till have no closings.
+  const stylist = new Client();
+  await stylist.login('09125550704');
+  const salon = await stylist.add('workspaces', { name: 'سالن', type: 'salon' });
+  assert.equal((await stylist.add(`workspaces/${salon.body.id}/closings`, { counted: 1 })).status, 400);
+});
+
 test('advertising SMS skip customers who opted out', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const owner = new Client();
   const admin = await adminClient();

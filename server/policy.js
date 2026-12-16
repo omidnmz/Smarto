@@ -11,7 +11,7 @@ const MANAGERS = ['owner', 'gm', 'manager'];
 const MONEY = new Set([
   'sales', 'orders', 'payments', 'sorders', 'forders', 'rsales', 'gsales', 'ledger', 'checks', 'cdeals', 'deals',
   'plans', 'dues', 'costs', 'purchases', 'salaries', 'jobs', 'appointments', 'products', 'menu', 'inventory',
-  'parts', 'services', 'cars', 'listings', 'units', 'members',
+  'parts', 'services', 'cars', 'listings', 'units', 'members', 'closings',
 ]);
 const DELETERS = {
   dues: ['owner', 'gm', 'accountant'],
