@@ -17,18 +17,19 @@ const asObject = (d) => {
   // Keys starting with _ are added by the server when reading; never store them.
   return Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith('_')));
 };
-// Normalizes a person's phone and, if someone already signed up with it, links them.
 // Workspace-level side effects (cost control) run around writes to workspace collections.
 async function hooked(ctx, p, op, data) {
   if (!p.col) return data;
   return costs.beforeWrite(p, op, data, await wsAccess(ctx, p.wsId));
 }
 
+// Normalizes a person's phone and, if an account has proven that phone with a login code, links it.
+// An account that only typed the phone at signup is linked by the owner's invite code instead.
 async function cleanPerson(p, data) {
   if (p.col === 'people' && data && typeof data.phone === 'string') {
     data.phone = normalizePhone(data.phone) || data.phone.trim();
     if (!data.uid && /^09\d{9}$/.test(data.phone)) {
-      const u = await q('select id from users where phone=$1', [data.phone]);
+      const u = await q('select id from users where phone=$1 and phone_verified', [data.phone]);
       if (u.rows[0]) data.uid = u.rows[0].id;
     }
   }
@@ -110,7 +111,7 @@ export async function remove(ctx, path) {
   if (p.col && r.rows[0]) (await costs.afterRemove(p, r.rows[0].data)).forEach(announce);
 }
 
-// Links people the owner added by phone to the account that just logged in with that phone.
+// Links people the owner added by phone to the account that just proved that phone with a login code.
 export async function linkInvites(user) {
   const r = await q(
     `update docs set data = data || jsonb_build_object('uid', $1::text), updated_at=$3

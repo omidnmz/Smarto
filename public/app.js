@@ -1610,6 +1610,8 @@ function scrGProfit(){
 
 // ---------- platform admin panel ----------
 let adm=null, admBusy=false;
+let admInv=null, admInvBusy=false;
+async function loadAdmInv(){if(!amOwner||admInvBusy)return;admInvBusy=true;try{admInv=(await smarto.admin.invites()).invites}catch(e){toast('کدها خوانده نشدند')}admInvBusy=false;if(uiView==='admin'&&!ws)render()}
 async function loadAdmin(){if(!amOwner||admBusy)return;admBusy=true;try{adm=await smarto.admin.overview()}catch(e){toast('اطلاعات مدیریت خوانده نشد')}admBusy=false;if(uiView==='admin'&&!ws)render()}
 const tsDay=t=>t?iso(t):'';
 const ago=t=>t?rel(iso(t)):'هرگز';
@@ -1621,7 +1623,7 @@ function scrAdmin(){
   const week=Date.now()-7*864e5;
   const pending=needReqs.filter(r=>!['تأیید شد','رد شد'].includes(r.status)).length;
   const head=`<div class="row"><h2>مدیریت سامانه</h2><div class="row" style="gap:8px"><button class="chip" data-admreload="1">به‌روزرسانی</button><button class="lnk" data-landing="1">بازگشت</button></div></div>
-  <div class="seg" role="group">${[['home','خلاصه'],['users','کاربران'],['panels','پنل‌ها'],['reqs','درخواست‌ها'+(pending?' ('+fmtN(pending)+')':'')]].map(([k,l])=>`<button data-admtab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
+  <div class="seg" role="group">${[['home','خلاصه'],['users','کاربران'],['panels','پنل‌ها'],['codes','کد دعوت'],['reqs','درخواست‌ها'+(pending?' ('+fmtN(pending)+')':'')]].map(([k,l])=>`<button data-admtab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
   const search=ph=>`<input id="admq" type="search" value="${esc(ui.admQ||'')}" placeholder="${ph}" style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--fg);width:100%" aria-label="جستجو">`;
   if(tab==='home'){
     const byType={};real.forEach(w=>{const k=w.typeLabel||TYPE_LABEL[w.type]||w.type;(byType[k]=byType[k]||{n:0,a:0}).n++;if(w.lastActive>week)byType[k].a++});
@@ -1644,6 +1646,17 @@ function scrAdmin(){
         ${u.panels.length?`<div class="m">${u.panels.map(p=>{const w=wsById[p.ws];return w?`<button class="pill p-mute" data-open="${w.id}" style="border:0;cursor:pointer">${esc(w.name)} · ${esc(p.role==='owner'?'مالک':p.role||'')}</button>`:''}).join(' ')}</div>`:'<div class="m muted">هنوز پنلی ندارد</div>'}</div>
         ${u.admin?'':`<button class="lnk ${armed==='admpw/'+u.id?'armed':''}" data-admpw="${u.id}">${armed==='admpw/'+u.id?'رمز موقت ساخته شود؟':'رمز موقت'}</button>`}${u.admin?'':`<button class="lnk ${u.blocked?'':'del'} ${armed==='blk/'+u.id?'armed':''}" data-admblock="${u.id}">${u.blocked?'رفع مسدودی':armed==='blk/'+u.id?'مسدود شود؟':'مسدود کردن'}</button>`}</li>`).join('')}</ul>`:empty('کاربری پیدا نشد.')}</section>
       <p class="small muted" style="margin:0">حساب مسدود از همه دستگاه‌ها خارج می‌شود و دیگر نمی‌تواند وارد شود. پنل‌ها و داده‌هایش پاک نمی‌شوند.</p>`;
+  }
+  if(tab==='codes'){
+    if(!admInv){loadAdmInv();return head+empty('در حال بارگذاری…')}
+    const c=ui.admCode, open=admInv.filter(x=>!x.usedAt&&x.expiresAt>Date.now());
+    return head+`<section class="card"><h3>ساخت کد ثبت‌نام</h3><p class="small muted" style="margin:0">ثبت‌نام فعلاً فقط با کد دعوت است. برای هر کسب‌وکار پایلوت یک کد بساز و برای صاحبش بفرست. هر کد یک‌بار مصرف است و ۳۰ روز اعتبار دارد. کارمندها کدشان را از صاحب کسب‌وکار می‌گیرند.</p>
+      <form class="f" data-form="admcode" style="padding:0"><label class="full">برای چه کسی؟ (اختیاری)<input id="ac-note" name="note" maxlength="100" placeholder="مثلاً کافه نارنج، آقای احمدی"></label><button class="btn full">ساخت کد</button></form>
+      ${c?`<div class="m">کد${c.note?' «'+esc(c.note)+'»':''}: <b class="num" dir="ltr">${esc(fmtInv(c.code))}</b> · این کد فقط همین حالا نمایش داده می‌شود. <button class="chip" data-copyadmcode="1">کپی پیام</button></div>`:''}</section>
+      <section class="card"><div class="row"><h3>کدهای ساخته‌شده</h3><span class="small muted">${fmtN(open.length)} کد آماده استفاده</span></div>
+      ${admInv.length?`<ul class="list">${admInv.map(x=>{const st=x.usedAt?'used':x.expiresAt<Date.now()?'exp':'open';return `<li class="${st==='open'?'':'done'}"><div class="grow"><div class="t">${esc(x.note||'بدون یادداشت')} ${st==='used'?'<span class="pill p-ok">استفاده شد</span>':st==='exp'?'<span class="pill p-mute">منقضی</span>':'<span class="pill p-info">آماده</span>'}</div>
+        <div class="m">ساخته ${jd(tsDay(x.createdAt))}${st==='used'?' · ثبت‌نام <span class="num">'+esc(x.usedPhone)+'</span> '+ago(x.usedAt):st==='open'?' · معتبر تا '+jd(tsDay(x.expiresAt)):''}</div></div>
+        ${st==='open'?`<button class="lnk del ${armed==='rev/'+x.id?'armed':''}" data-admrevoke="${x.id}">${armed==='rev/'+x.id?'باطل شود؟':'باطل کردن'}</button>`:''}</li>`}).join('')}</ul>`:empty('هنوز کدی ساخته نشده است.')}</section>`;
   }
   if(tab==='panels'){
     const pf=ui.admPlan||'همه';
@@ -2346,12 +2359,15 @@ function scrCreate(){
     <p class="small muted full" style="margin:0">بعداً می‌توانی اعضای تیم، نقش‌ها و ${t.itemsLabel} را از «تنظیمات» تغییر دهی.</p>
   </form>`;
 }
+const fmtInv=c=>String(c||'').slice(0,5)+'-'+String(c||'').slice(5);
+function staffInvText(){const i=ui.staffInv;return `سلام ${i.name}، به تیم «${ws.name}» در اسمارتو دعوت شدی.\nکد دعوت: ${fmtInv(i.code)}\nدر ${location.origin} با شماره ${i.phone} ثبت‌نام کن و این کد را بزن. اگر از قبل حساب داری، وارد شو و کد را در «حساب من» بزن.\nاین کد تا ${jd(tsDay(i.exp))} معتبر است.`}
 function teamGroup(title,list,roles,isStore,hint){
   const payTxt=p=>p.payType?esc(p.payType)+(+p.pay?' · '+(p.payType==='درصدی'?fmtN(p.pay)+'٪':fmtN(p.pay)+' تومان'):''):'';
   return `<section class="card"><div class="row"><h3>${title}</h3><span class="small muted">${fmtN(list.length)} نفر</span></div>
     ${hint?`<p class="small muted" style="margin:0">${hint}</p>`:''}
     ${list.length?`<ul class="list">${list.map(p=>`<li><div class="grow"><div class="t">${esc(p.name)}${p.id===me.id?' <span class="small muted">(تو)</span>':''}${p.title?' <span class="small muted">· '+esc(p.title)+'</span>':''}</div>
-      <div class="m">${[p.phone?esc(p.phone):'',payTxt(p)].filter(Boolean).join(' · ')}</div>
+      <div class="m">${[p.phone?esc(p.phone):'',payTxt(p)].filter(Boolean).join(' · ')}${p.uid?' <span class="pill p-ok">وارد شده</span>':p.phone&&!ws.example?` <span class="pill p-mute">هنوز وارد نشده</span> <button class="chip" data-staffinv="${p.id}">کد دعوت</button>`:''}</div>
+      ${ui.staffInv&&ui.staffInv.pid===p.id?`<div class="m">کد دعوت: <b class="num" dir="ltr">${esc(fmtInv(ui.staffInv.code))}</b> · تا ${jd(tsDay(ui.staffInv.exp))} معتبر است. <button class="chip" data-copyinv="1">کپی پیام دعوت</button></div>`:''}
       <div class="row" style="justify-content:flex-start;margin-top:4px;gap:8px"><select class="inline" data-set="people/${p.id}" data-field="role" aria-label="نقش">${opts(roles,p.role)}</select>
       <input class="inline" placeholder="سمت یا تخصص" value="${esc(p.title||'')}" data-set="people/${p.id}" data-field="title" aria-label="سمت">
       ${APPT_ROLES[ws.type]&&p.role==='staff'?`<label class="small muted" style="display:flex;gap:4px;align-items:center">سهم٪<input class="inline" style="width:60px" type="number" min="0" max="100" value="${+p.commission||0}" data-set="people/${p.id}" data-field="commission"></label>`:''}
@@ -2386,7 +2402,7 @@ function scrSettings(){
       <label>مبلغ یا درصد<input id="pe-pay" name="pay" type="number" min="0" placeholder="تومان یا درصد"${isProd&&ws.type!=='realestate'?'':' value="40"'}></label>
       ${ws.type==='store'?'<label>شعبه<input id="pe-branch" name="branch" placeholder="برای مالک شعبه"></label>':''}
       <button class="btn full">افزودن به تیم</button></form>
-    <p class="small muted" style="margin:0">هر عضو با همان شماره موبایلی که اینجا ثبت می‌کنی وارد اسمارتو می‌شود و فقط بخش‌های نقش خودش را می‌بیند.</p>
+    <p class="small muted" style="margin:0">بعد از افزودن، روی «کد دعوت» کنار اسمش بزن و پیام دعوت را برایش بفرست. هر عضو با همان شماره موبایلی که اینجا ثبت می‌کنی و این کد وارد تیم می‌شود.</p>
   </section>
   ${t.noItemSettings?'':`<section class="card"><div class="row"><h3>${ws.itemsLabel||t.itemsLabel}</h3><span class="small muted">${fmtN(items.length)} مورد</span></div>
     ${items.length?`<ul class="list">${items.map(x=>`<li><span class="grow t">${esc(x.name)}</span><input class="inline" type="number" min="0" step="10000" value="${+x.price||0}" data-set="${icol}/${x.id}" data-field="price" aria-label="قیمت">${delBtn(icol,x.id)}</li>`).join('')}</ul>`:empty('هنوز موردی ثبت نشده است.')}
@@ -2506,7 +2522,11 @@ V.addEventListener('click',async e=>{
   if(d.admpw){if(armed!=='admpw/'+d.admpw){armed='admpw/'+d.admpw;render();return}armed=null;try{const r=await smarto.admin.resetPassword(d.admpw);ui.admTemp={id:d.admpw,pw:r.password};render()}catch(e){toast('رمز موقت ساخته نشد')}return}
   if(d.logout){try{await smarto.logout()}catch(e){}myUid=null;myPhone=null;amOwner=false;renderAcct();smarto.reconnect();subscribeAccountData();uiView='landing';render();toast('از حساب خارج شدی');return}
   if(d.admin){uiView='admin';adm=null;ui.admQ='';render();window.scrollTo({top:0});return}
-  if(d.admreload){adm=null;render();return}
+  if(d.admreload){adm=null;admInv=null;render();return}
+  if(d.staffinv){const p=state.people.find(x=>x.id===d.staffinv);if(!p)return;try{const r=await smarto.staffInvite(ws.id,p.id);ui.staffInv={pid:p.id,name:p.name,phone:p.phone,code:r.code,exp:r.expiresAt};render()}catch(e){toast(e.code==='already_joined'?'این عضو قبلاً وارد شده است':e.code==='no_phone'?'اول شماره موبایلش را ثبت کن':e.status===403?'فقط مالک یا مدیر کل می‌تواند دعوت بفرستد':'کد ساخته نشد')}return}
+  if(d.copyinv){const t=staffInvText();try{await navigator.clipboard.writeText(t);toast('پیام دعوت کپی شد')}catch(e){toast('کپی نشد')}return}
+  if(d.copyadmcode){const c=ui.admCode;const t=`کد دعوت اسمارتو: ${fmtInv(c.code)}\nدر ${location.origin} با شماره موبایلت ثبت‌نام کن و این کد را بزن. این کد یک‌بار مصرف است و تا ${jd(tsDay(c.exp))} معتبر است.`;try{await navigator.clipboard.writeText(t);toast('پیام کپی شد')}catch(e){toast('کپی نشد')}return}
+  if(d.admrevoke){if(armed!=='rev/'+d.admrevoke){armed='rev/'+d.admrevoke;render();return}armed=null;try{await smarto.admin.revokeInvite(d.admrevoke);admInv=null;render()}catch(e){toast('باطل نشد')}return}
   if(d.admtab){ui.admTab=d.admtab;ui.admQ='';armed=null;render();return}
   if(d.admplan){ui.admPlan=d.admplan;render();return}
   if(d.admblock){const u=adm&&adm.users.find(x=>x.id===d.admblock);if(!u)return;
@@ -2652,12 +2672,19 @@ V.addEventListener('submit',async e=>{
     catch(err){toast(err.code==='bad_phone'?'شماره موبایل درست نیست':err.code==='wait'?'کمی صبر کن و دوباره بخواه':err.code==='sms_failed'?'پیامک ارسال نشد، دوباره امتحان کن':'خطا، دوباره امتحان کن')}return}
   if(f.dataset.form==='pwlogin'||f.dataset.form==='pwsignup'){const fd=new FormData(f), phone=String(fd.get('phone')||'').trim(), pw=String(fd.get('password')||'');loginStep.phone=phone;
     if(f.dataset.form==='pwsignup'&&pw!==String(fd.get('password2')||'')){toast('رمز و تکرارش یکی نیستند');return}
-    try{await (f.dataset.form==='pwsignup'?smarto.signup(phone,pw):smarto.login(phone,pw));toast(f.dataset.form==='pwsignup'?'حسابت ساخته شد':'خوش آمدی');await afterLogin()}
+    try{await (f.dataset.form==='pwsignup'?smarto.signup(phone,pw,String(fd.get('code')||'')):smarto.login(phone,pw));toast(f.dataset.form==='pwsignup'?'حسابت ساخته شد':'خوش آمدی');await afterLogin()}
     catch(err){const c=err.code;
       if(c==='no_account'){loginStep.mode='signup';render();toast('حسابی با این شماره نیست؛ رمز بگذار و ثبت‌نام کن');return}
       if(c==='exists'){loginStep.mode='login';render();toast('این شماره قبلاً ثبت‌نام کرده؛ وارد شو');return}
       if(c==='admin_use_code'){loginStep.mode='code';render();toast('مدیر سامانه با کد وارد می‌شود');return}
-      toast(err.status===403||c==='blocked'?'این حساب مسدود شده است':c==='wrong_password'?'رمز اشتباه است':c==='locked'?'چند بار رمز اشتباه زده شد؛ ۱۵ دقیقه دیگر امتحان کن':c==='weak_password'?'رمز باید دست‌کم ۶ حرف یا رقم باشد':c==='bad_phone'?'شماره موبایل درست نیست':c==='too_many'?'چند دقیقه دیگر امتحان کن':'خطا، دوباره امتحان کن')}
+      toast(err.status===403||c==='blocked'?'این حساب مسدود شده است':c==='wrong_password'?'رمز اشتباه است':c==='locked'?'چند بار رمز اشتباه زده شد؛ ۱۵ دقیقه دیگر امتحان کن':c==='weak_password'?'رمز باید دست‌کم ۶ حرف یا رقم باشد':c==='invite_required'?'برای ثبت‌نام کد دعوت لازم است':c==='bad_invite'?'کد دعوت درست نیست، استفاده شده یا منقضی شده است':c==='invite_phone'?'این کد دعوت برای شماره موبایل دیگری ساخته شده است':c==='bad_phone'?'شماره موبایل درست نیست':c==='too_many'?'چند دقیقه دیگر امتحان کن':'خطا، دوباره امتحان کن')}
+    return}
+  if(f.dataset.form==='joinws'){const code=String(new FormData(f).get('code')||'');
+    try{await smarto.acceptInvite(code);resetForm(f);await loadAccount();smarto.reconnect();subscribeAccountData();render();toast('به تیم پیوستی؛ پنل کسب‌وکار در فهرست تو اضافه شد')}
+    catch(err){const c=err.code;toast(c==='bad_invite'?'کد دعوت درست نیست، استفاده شده یا منقضی شده است':c==='invite_phone'?'این کد برای شماره موبایل دیگری ساخته شده است':c==='already_joined'?'این عضو تیم قبلاً به حسابی وصل شده است':c==='too_many'||err.status===429?'چند دقیقه دیگر امتحان کن':'خطا، دوباره امتحان کن')}
+    return}
+  if(f.dataset.form==='admcode'){const note=String(new FormData(f).get('note')||'');
+    try{const r=await smarto.admin.newInvite(note);resetForm(f);ui.admCode={code:r.code,note,exp:r.expiresAt};admInv=null;render()}catch(e){toast('کد ساخته نشد')}
     return}
   if(f.dataset.form==='setpw'){const fd=new FormData(f), next=String(fd.get('next')||'');if(next!==String(fd.get('next2')||'')){toast('رمز جدید و تکرارش یکی نیستند');return}
     try{await smarto.setPassword(String(fd.get('current')||''),next);myHasPw=true;render();toast('رمز ذخیره شد')}
@@ -2841,6 +2868,8 @@ function scrLogin(){
   else if(m==='signup')body=`<form class="f card" data-form="pwsignup" style="padding:14px">${phone}
       <label class="full">رمز عبور (حداقل ۶ حرف یا رقم)<input id="lg-pw" name="password" type="password" autocomplete="new-password" minlength="6" required></label>
       <label class="full">تکرار رمز<input id="lg-pw2" name="password2" type="password" autocomplete="new-password" minlength="6" required></label>
+      <label class="full">کد دعوت<input id="lg-code" name="code" inputmode="numeric" autocomplete="off" placeholder="12345-67890" dir="ltr" required></label>
+      <p class="full small muted" style="margin:0">ثبت‌نام در اسمارتو فعلاً با دعوت است. صاحب کسب‌وکار کد را از پشتیبانی اسمارتو می‌گیرد، و کارمند از صاحب کسب‌وکارش.</p>
       <button class="btn full">ساخت حساب</button></form>`;
   else body=`<form class="f card" data-form="pwlogin" style="padding:14px">${phone}
       <label class="full">رمز عبور<input id="lg-pw" name="password" type="password" autocomplete="current-password" required></label>
@@ -2848,7 +2877,7 @@ function scrLogin(){
     <p class="small muted" style="margin:0">رمزت را فراموش کرده‌ای؟ به پشتیبانی اسمارتو پیام بده تا یک رمز موقت برایت بسازد.</p>`;
   return `
   <div class="row"><h2>${m==='signup'?'ثبت‌نام':'ورود'}</h2><button class="lnk" data-landing="1">انصراف</button></div>
-  <p class="muted" style="margin:0">با شماره موبایل و رمز عبور وارد شو. اگر صاحب کسب‌وکار شماره‌ات را در تیم ثبت کرده باشد، بعد از ورود پنل آن کسب‌وکار را هم می‌بینی.</p>
+  <p class="muted" style="margin:0">با شماره موبایل و رمز عبور وارد شو. اگر صاحب کسب‌وکار برایت کد دعوت فرستاده، آن را هنگام ثبت‌نام بزن؛ اگر از قبل حساب داری، بعد از ورود در «حساب من» واردش کن.</p>
   ${m==='code'?'':tabs}${body}
   <button class="lnk" data-lgmode="${m==='code'?'login':'code'}" style="justify-self:start">${m==='code'?'ورود با رمز عبور':'ورود با کد پیامکی'}</button>`;
 }
@@ -2865,6 +2894,8 @@ function scrAccount(){
       <label>تکرار رمز جدید<input id="pw-new2" name="next2" type="password" autocomplete="new-password" minlength="6" required></label>
       <button class="btn full">ذخیره رمز</button></form>
     ${myHasPw?'<p class="small muted" style="margin:0">با تغییر رمز، حسابت روی دستگاه‌های دیگر خارج می‌شود.</p>':''}</section>
+  <section class="card"><h3>پیوستن به تیم یک کسب‌وکار</h3><p class="small muted" style="margin:0">کد دعوتی را که صاحب کسب‌وکار برایت فرستاده وارد کن. کد فقط برای همان شماره‌ای کار می‌کند که در تیم ثبت شده است.</p>
+    <form class="f" data-form="joinws" style="padding:0"><label class="full">کد دعوت<input id="jw-code" name="code" inputmode="numeric" autocomplete="off" placeholder="12345-67890" dir="ltr" required></label><button class="btn full">پیوستن</button></form></section>
   ${amOwner?'<button class="btn" data-admin="1" style="justify-self:start">پنل مدیریت سامانه</button>':''}
   <button class="btn" data-logout="1" style="justify-self:start;background:var(--bad)">خروج از حساب</button>`;
 }
