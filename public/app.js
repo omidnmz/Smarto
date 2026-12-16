@@ -2431,13 +2431,51 @@ async function createWorkspace(o){
   if(type==='gold'){for(const l of String(o.items||'').split('\n').map(x=>x.trim()).filter(Boolean)){const m=l.split(/\s+[-–]\s+|،|,/);if((m[0]||'').trim())await db.collection(base+'products').add({name:m[0].trim(),weight:toNum(m[1]||''),karat:750,wage:15,stock:1,createdAt:now})}}
   else if(!t.noItems)for(const it of parseItems(o.items)) await db.collection(base+t.items).add({name:it.name,price:it.price,...(['shop','retail','repair'].includes(type)?{stock:10,min:3}:type==='cafe'||type==='restaurant'?{cat:'سایر',available:true}:{}),createdAt:now});
   await db.collection(base+'tasks').add({title:'اعضای تیم و '+t.itemsLabel+' را در تنظیمات کامل کن',from:owner.id,to:owner.id,due:TODAY,repeat:'none',category:'سایر',note:o.note||'',done:false,createdAt:now});
-  return {id:wref.id,ownerId:owner.id,ws:{id:wref.id,name:o.name,type,ownerUid:o.ownerUid||'',...extra}};
+  return {id:wref.id,ownerId:owner.id,ws:{id:wref.id,name:o.name,type,ownerUid:o.ownerUid||'',createdAt:now,...extra}};
 }
 async function createBusiness(v){
   const tpl=allTemplates().includes(v.type)?v.type:createType;
   const r=await createWorkspace({tpl,name:v.name,owner:v.owner,ownerUid:myUid||'',ownerPhone:myPhone||'',staff:v.teamSize==='1'?'':v.staff,items:v.items,teamSize:v.teamSize});
   ls.set('actingAs:'+r.id,r.ownerId);
   openWs(r.ws);
+}
+// ---------- first steps ----------
+// A short list of what to do first in a new panel, per kind of business, so the owner sees a real
+// result in the first ten minutes. Each step ticks itself from the panel's own data.
+const has=(c,n=1)=>(state[c]||[]).length>=n;
+const hasStaff=()=>state.people.some(p=>p.role!=='owner'&&p.kind!=='specialist');
+function firstSteps(){
+  const t=ws.type, pageOn=!!(ws.page&&ws.page.on);
+  const staff=['staff','نفر دوم تیم را اضافه کن تا از گوشی خودش وارد شود',hasStaff,'settings'];
+  const page=['page','صفحه عمومی کسب‌وکار را روشن کن و لینکش را در اینستاگرام بگذار',()=>pageOn,'settings'];
+  const S={
+    cafe:[['items','منو را کامل کن (دست‌کم ۵ آیتم با قیمت)',()=>has('menu',5),'menu'],['first','اولین سفارش را با لمس منو ثبت کن',()=>has('forders'),'pos'],staff,['club','اولین مشتری را عضو باشگاه کن',()=>has('members'),'club']],
+    restaurant:null,
+    salon:[['items','خدمات و قیمت‌ها را کامل کن',()=>has('services',3),'settings'],['first','نوبت فردا را ثبت کن',()=>has('appointments'),'appts'],staff,page],
+    clinic:null,
+    dental:[['items','فهرست خدمات و قیمت‌ها را کامل کن',()=>has('services',3),'settings'],['first','اولین نوبت را ثبت کن',()=>has('appointments'),'appts'],['plan','اولین طرح درمان را با شماره دندان بنویس',()=>has('plans'),'plans'],staff],
+    repair:[['first','اولین دستگاه را پذیرش کن و قبض را برای مشتری بفرست',()=>has('jobs'),'jobs'],['parts','قطعه‌های پرمصرف را در انبار بنویس',()=>has('parts'),'parts'],staff],
+    retail:[['items','کالاهای پرفروش را با قیمت بنویس',()=>has('products',5),'stock'],['first','اولین فروش را ثبت کن',()=>has('rsales'),'rsell'],['nasieh','دفتر نسیه را از کاغذ به اینجا بیاور',()=>has('ledger'),'nasieh']],
+    gold:[['items','اجناس ویترین را با وزن و اجرت بنویس',()=>has('products',3),'gstock'],['first','اولین فاکتور را با نرخ امروز ثبت کن',()=>state.gsales.some(x=>x.kind!=='خرید'),'gsell'],['nasieh','بدهی مشتری‌ها را در دفتر نسیه بنویس',()=>has('ledger'),'nasieh']],
+    shop:[['items','محصولات را با قیمت و موجودی بنویس',()=>has('products',3),'stock'],['first','اولین سفارش اینستاگرام را ثبت کن',()=>has('sorders'),'sorders'],page],
+    store:[['items','محصولات را با قیمت بنویس',()=>has('products',3),'settings'],['first','فروش امروز را ثبت کن',()=>has('sales'),'report'],staff],
+    cars:[['first','ماشین‌های موجود را ثبت کن',()=>has('cars'),'ccars'],['lead','اولین مشتری و خواسته‌اش را بنویس',()=>has('clients'),'leads'],staff],
+    realestate:[['first','اولین فایل فروش یا اجاره را ثبت کن',()=>has('listings'),'listings'],['lead','اولین مشتری را با بودجه‌اش بنویس',()=>has('clients'),'buyers'],staff],
+    building:[['units','واحدها را با مالک و ساکن وارد کن',()=>has('units',2),'units'],['dues','شارژ این ماه را صادر کن',()=>has('dues'),'dues'],['notice','اولین اطلاعیه را برای ساکنان بفرست',()=>has('notices'),'bdash']],
+    complex:null,
+  };
+  S.restaurant=S.cafe;S.clinic=S.salon;S.complex=S.building;
+  return (S[t]||S.salon).filter(x=>x[0]!=='staff'||ws.teamSize!=='1');
+}
+function firstStepsCard(){
+  if(!ws||ws.example||ws.setupHidden||!me||!['owner','gm'].includes(me.role)||ui.screen==='settings')return '';
+  const steps=firstSteps(), done=steps.filter(x=>x[2]()).length;
+  if(done===steps.length)return '';
+  const sample=workspaces.find(w=>w.example&&w.type===ws.type);
+  return `<section class="card" style="border:1px solid var(--accent,#0d7a5f)"><div class="row"><h3>قدم‌های اول</h3><span class="small muted">${fmtN(done)} از ${fmtN(steps.length)}</span></div>
+    <div class="meter" aria-label="پیشرفت"><i style="width:${Math.round(done/steps.length*100)}%"></i></div>
+    <ul class="list">${steps.map(([k,l,ok,go])=>{const d=ok();return `<li class="${d?'done':''}"><span aria-hidden="true">${d?'✅':'⬜️'}</span><span class="grow">${l}</span>${d?'':`<button class="chip" data-go="${go}">برو</button>`}</li>`}).join('')}</ul>
+    <div class="row" style="gap:8px">${sample?`<button class="lnk" data-open="${sample.id}">ببین یک ${esc(TEMPLATES[ws.type]?TEMPLATES[ws.type].label:'نمونه')} پر شده چه شکلی است</button>`:'<span></span>'}<button class="lnk" data-hidesteps="1">بستن</button></div></section>`;
 }
 function closeWs(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];ws=null;me=null;ls.set('ws','');uiView='landing';resetState();render();window.scrollTo({top:0})}
 
@@ -2482,7 +2520,7 @@ function render(){
   const keep=saveForms();
   const qf=document.activeElement&&document.activeElement.id==='q';
   v.dataset.k=ui.screen+'|'+me.id+'|'+ws.id;v.classList.remove('wide');
-  v.innerHTML=(ws.example&&!amOwner?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>این یک نمونه است و فقط برای تماشاست.</span><button class="chip" data-create="1">پنل خودم را بساز</button></div>`:'')+subBanner()+SCREENS[ui.screen]();
+  v.innerHTML=(ws.example&&!amOwner?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>این یک نمونه است و فقط برای تماشاست.</span><button class="chip" data-create="1">پنل خودم را بساز</button></div>`:'')+subBanner()+firstStepsCard()+SCREENS[ui.screen]();
   if(keep.__s===ui.screen+'|'+me.id+'|'+ws.id)restoreForms(keep);
   const gsum=document.getElementById('gs-sum');if(gsum)gsum.innerHTML=goldSumHtml(readGoldForm());
   if(qf){const q=document.getElementById('q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
@@ -2523,6 +2561,7 @@ V.addEventListener('click',async e=>{
   if(d.delreq){if(armed!=='req/'+d.delreq){armed='req/'+d.delreq;render();return}armed=null;try{await db.doc('requests/'+d.delreq).delete();toast('حذف شد')}catch(e){toast('حذف نشد')}return}
   if(d.open){const w=workspaces.find(x=>x.id===d.open);if(w){openWs(w);window.scrollTo({top:0})}return}
   if(d.closeset){ui.screen=null;render();return}
+  if(d.hidesteps){ws.setupHidden=true;render();await write(()=>db.doc('workspaces/'+ws.id).update({setupHidden:true}),'قدم‌های اول بسته شد');return}
   if(d.go){ui.screen=d.go;if(d.mtab)ui.moneyTab=d.mtab;if(d.ctab)ui.costTab=d.ctab;if(d.cat){ui.taskCat=d.cat}if(d.ost)ui.ost=d.ost;if(d.jst)ui.jst=d.jst;render();window.scrollTo({top:0});return}
   if(d.period){ui.period=d.period;render();return}
   if(d.source){ui.source=d.source;render();return}
