@@ -570,6 +570,38 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   assert.ok(s.id);
 });
 
+test('the owner downloads all their data as Excel or JSON', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const staff = new Client();
+  await owner.login('09126440001');
+  const w = await owner.add('workspaces', { name: 'کافه خروجی', type: 'cafe' });
+  const ws = `workspaces/${w.body.id}`;
+  await owner.add(`${ws}/people`, { name: 'گارسون', role: 'waiter', phone: '09126440002' });
+  await owner.add(`${ws}/menu`, { name: 'لاته <ویژه> & "داغ"', price: 85000 });
+  await owner.add(`${ws}/forders`, { items: [{ name: 'لاته', qty: 2, price: 85000 }], paid: true });
+  await staff.login('09126440002');
+  const get = (c, f = '') => fetch(`${BASE}/api/export?ws=${w.body.id}${f}`, { headers: { cookie: c.cookie } });
+
+  const x = await get(owner);
+  assert.equal(x.status, 200);
+  assert.match(x.headers.get('content-type'), /spreadsheetml/);
+  assert.match(x.headers.get('content-disposition'), /\.xlsx"/);
+  const buf = Buffer.from(await x.arrayBuffer());
+  assert.equal(buf.subarray(0, 2).toString(), 'PK');
+  const text = buf.toString('utf8');
+  assert.ok(text.includes('لاته &lt;ویژه&gt; &amp; &quot;داغ&quot;'));
+  assert.ok(text.includes('name="منو"'));
+
+  const j = await (await get(owner, '&format=json')).json();
+  assert.equal(j.workspace.name, 'کافه خروجی');
+  assert.equal(j.collections.menu[0].price, 85000);
+  assert.equal(j.collections.forders.length, 1);
+
+  assert.equal((await get(staff)).status, 403);
+  assert.equal((await get(new Client())).status, 401);
+  assert.equal((await fetch(`${BASE}/api/export?ws=salon1`, { headers: { cookie: owner.cookie } })).status, 403);
+});
+
 test('records carry the name of whoever is signed in', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const owner = new Client();
   const cashier = new Client();

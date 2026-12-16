@@ -2435,6 +2435,8 @@ function scrSettings(){
     <div class="row" style="justify-content:flex-start;gap:8px"><span class="small muted">پلن:</span>${amOwner?`<select class="inline" data-wsplan="1">${opts(Object.entries(PLANS),planOf(ws))}</select>`:planPill(ws)}${!amOwner&&!isPaid()&&(ws.type==='cafe'||ws.type==='restaurant')&&me.role==='owner'?'<button class="chip" data-go="cost">ارتقا و کاست کنترل</button>':''}</div></section>
   ${pageCard()}
   <button class="card" data-gohist="1" style="text-align:start;cursor:pointer"><div class="row"><span class="t">تاریخچه تغییرات</span><span class="lnk">باز کن</span></div><div class="m">چه کسی، کی، چه چیزی را ثبت، عوض یا حذف کرد؛ و برگرداندن چیزهای حذف‌شده.</div></button>
+  ${ws.example?'':`<section class="card"><h3>خروجی داده‌ها</h3><p class="small muted" style="margin:0">همه داده‌های این کسب‌وکار را دانلود کن: فایل اکسل با یک برگه برای هر بخش، یا فایل کامل برای نگه‌داری.</p>
+    <div class="row" style="justify-content:flex-start;gap:8px"><a class="btn" href="/api/export?ws=${encodeURIComponent(ws.id)}" download style="text-decoration:none">دانلود اکسل</a><a class="chip" href="/api/export?ws=${encodeURIComponent(ws.id)}&amp;format=json" download style="text-decoration:none">فایل کامل (JSON)</a></div></section>`}
   ${teamGroup('کارمندان',emps,roles,isStore)}
   ${teamGroup('متخصصان و همکاران بیرونی',specs,roles,isStore,'مثلاً عکاس محصول، مشاور مالی، طراح، ادمین اینستاگرام. هر متخصص فقط بخش «کارها» را می‌بیند تا کار و درخواست بگیرد و گزارش بدهد.')}
   <section class="card"><h3>افزودن کارمند یا متخصص</h3><form class="f" data-form="person">

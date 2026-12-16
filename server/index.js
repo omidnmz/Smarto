@@ -11,6 +11,7 @@ import { AccessError } from './access.js';
 import { adminRoutes } from './admin.js';
 import { clubRoutes } from './club.js';
 import { inviteRoutes } from './invites.js';
+import { exportRoutes } from './export.js';
 import { publicRoutes, wsForHost } from './public.js';
 import * as store from './store.js';
 
@@ -52,6 +53,7 @@ authRoutes(app);
 adminRoutes(app);
 clubRoutes(app);
 inviteRoutes(app);
+exportRoutes(app);
 publicRoutes(app);
 
 // Public business pages: /b/<slug>, or the root of a business's own domain (VIP).
