@@ -37,6 +37,12 @@ if (cfg.errors.length) {
   process.exit(1);
 }
 
+// A request that says JSON but has no body (the panel's deletes did this) is read as having no
+// body instead of being refused.
+app.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => {
+  if (body === '') return done(null, undefined);
+  try { done(null, JSON.parse(body)); } catch (e) { e.statusCode = 400; done(e); }
+});
 await app.register(cookie);
 // Collections and the panel script are large JSON and JS; gzip or brotli makes them several times smaller.
 await app.register(compress, {
