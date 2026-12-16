@@ -7,6 +7,7 @@ import { filterRows, checkRecord } from './policy.js';
 import { touch, track } from './metrics.js';
 import * as sales from './sales.js';
 import * as appts from './appts.js';
+import * as cashup from './cashup.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
 export const bus = new EventEmitter();
@@ -25,6 +26,7 @@ const asObject = (d) => {
 async function hooked(ctx, p, op, data) {
   if (!p.col) return data;
   const a = await wsAccess(ctx, p.wsId);
+  data = await cashup.beforeWrite(p, op, data, a);
   return appts.beforeWrite(p, op, await sales.beforeWrite(p, op, await costs.beforeWrite(p, op, data, a), a));
 }
 
