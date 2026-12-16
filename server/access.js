@@ -57,7 +57,8 @@ async function loadWs(wsId) {
   return r.rows[0]?.data || null;
 }
 
-// What this user may do inside one workspace: { read, write, role, owner }.
+// What this user may do inside one workspace: { read, write, role, owner, ws, personId }.
+// personId is the user's own entry in the team, for staff.
 export async function wsAccess(ctx, wsId) {
   ctx.wsCache ||= new Map();
   if (ctx.wsCache.has(wsId)) return ctx.wsCache.get(wsId);
@@ -69,10 +70,10 @@ export async function wsAccess(ctx, wsId) {
     else {
       if (ctx.user) {
         const r = await q(
-          `select data->>'role' as role from docs where parent=$1 and data->>'uid'=$2 limit 1`,
+          `select id, data->>'role' as role from docs where parent=$1 and data->>'uid'=$2 limit 1`,
           [`workspaces/${wsId}/people`, ctx.user.id],
         );
-        if (r.rows[0]) a = { read: true, write: true, role: r.rows[0].role, owner: false, ws };
+        if (r.rows[0]) a = { read: true, write: true, role: r.rows[0].role, owner: false, ws, personId: r.rows[0].id };
       }
       // Samples can be browsed by anyone, as if by their owner, but never changed.
       if (!a.read && ws.example) a = { read: true, write: false, role: 'owner', owner: false, ws };
