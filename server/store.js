@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { q, pool } from './db.js';
 import { newId, normalizePhone } from './ids.js';
-import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, AccessError } from './access.js';
+import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, AccessError, adminLog } from './access.js';
 import * as costs from './costs.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
@@ -33,6 +33,19 @@ async function cleanPerson(p, data) {
     }
   }
   return data;
+}
+
+// The platform admin's changes to businesses it does not own, and to platform data, go in the admin log.
+async function logAdmin(ctx, op, path, data) {
+  if (!isAdmin(ctx.user)) return;
+  const p = parsePath(path, path.split('/').length % 2 ? 'col' : 'doc');
+  if (p.wsId) {
+    const a = await wsAccess(ctx, p.wsId);
+    if (a.ws?.ownerUid === ctx.user.id) return;
+  }
+  const keys = data && typeof data === 'object' ? Object.keys(data).slice(0, 20) : [];
+  const detail = p.segs.length === 2 && p.top === 'workspaces' && data ? Object.fromEntries(keys.filter((k) => ['plan', 'paidUntil', 'smsQuota', 'deletedAt', 'ownerUid', 'page'].includes(k)).map((k) => [k, data[k]])) : { fields: keys };
+  await adminLog(ctx.user, op, path, detail);
 }
 
 export async function list(ctx, path) {
@@ -70,6 +83,7 @@ export async function add(ctx, path, data) {
   await q('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`${path}/${id}`, path, id, data, now()]);
   announce(path);
   if (p.col) (await costs.afterAdd(p, data)).forEach(announce);
+  await logAdmin(ctx, 'add', `${path}/${id}`, data);
   return id;
 }
 
@@ -92,6 +106,7 @@ export async function update(ctx, path, data, { replace = false } = {}) {
   await q(sql, [path, parent, id, data, now()]);
   announce(parent);
   if (p.col) (await costs.afterUpdate(p, data, await wsAccess(ctx, p.wsId))).forEach(announce);
+  await logAdmin(ctx, replace ? 'set' : 'update', path, data);
 }
 
 export async function remove(ctx, path) {
@@ -99,11 +114,13 @@ export async function remove(ctx, path) {
   if (p.segs.length === 2 && p.top === 'workspaces') {
     const a = await wsAccess(ctx, p.wsId);
     if (!a.owner) throw new AccessError(403, 'permission_denied');
+    await logAdmin(ctx, 'delete', path, { name: a.ws?.name });
     await q(`delete from docs where path=$1 or path like $2`, [path, `${path}/%`]);
     announce('workspaces');
     return;
   }
   await checkWrite(ctx, p, 'delete', null);
+  await logAdmin(ctx, 'delete', path, null);
   const parent = p.segs.slice(0, -1).join('/');
   const r = await q('delete from docs where path=$1 returning data', [path]);
   announce(parent);

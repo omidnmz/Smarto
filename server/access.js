@@ -25,7 +25,17 @@ const PEOPLE_EDITORS = ['owner', 'gm'];
 
 const adminPhones = () => String(process.env.ADMIN_PHONES || process.env.ADMIN_PHONE || '')
   .split(',').map((s) => s.trim()).filter(Boolean);
-export const isAdmin = (user) => !!user && adminPhones().includes(user.phone);
+export const isAdminPhone = (phone) => !!phone && adminPhones().includes(phone);
+// The admin phone has admin powers only once its session passed the two-step check, when the
+// account has turned that check on (adminOk is set by currentUser for the signed-in user).
+export const isAdmin = (user) => !!user && isAdminPhone(user.phone) && user.adminOk !== false;
+
+// Records what the platform admin did. Never fails the action it records.
+export async function adminLog(user, action, target = '', detail = null) {
+  try {
+    await q('insert into admin_log(at,uid,action,target,detail) values($1,$2,$3,$4,$5)', [Date.now(), user?.id || '', action, String(target), detail]);
+  } catch {}
+}
 
 export class AccessError extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code; }
