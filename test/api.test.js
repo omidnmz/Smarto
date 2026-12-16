@@ -4,6 +4,8 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import pg from 'pg';
+import crypto from 'node:crypto';
+import { challenge, verify } from '../server/pow.js';
 
 const DB = process.env.TEST_DATABASE_URL;
 const PORT = 3999;
@@ -19,7 +21,7 @@ before(async () => {
   await c.query('drop table if exists sessions, otps, invites, users, docs cascade');
   await c.end();
   srv = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000' },
+    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000', POW_BITS: '8' },
   });
   srv.stdout.on('data', (d) => { out += d; });
   srv.stderr.on('data', (d) => { out += d; });
@@ -27,16 +29,26 @@ before(async () => {
 });
 after(() => srv?.kill());
 
+function solve(challenge, bits) {
+  for (let n = 0; ; n++) {
+    if (crypto.createHash('sha256').update(`${challenge}:${n}`).digest().readUInt32BE(0) < 2 ** (32 - bits)) return `${challenge}|${n}`;
+  }
+}
+
 class Client {
   cookie = '';
-  async call(method, url, body, { csrf = true } = {}) {
+  async call(method, url, body, { csrf = true, pow = '' } = {}) {
     const headers = { cookie: this.cookie };
     if (body) headers['content-type'] = 'application/json';
     if (csrf) headers['x-smarto'] = '1';
+    if (pow) headers['x-pow'] = pow;
     const r = await fetch(BASE + url, { method, headers, body: body ? JSON.stringify(body) : undefined });
     const set = r.headers.get('set-cookie');
     if (set) this.cookie = set.split(';')[0];
-    return { status: r.status, body: await r.json().catch(() => null) };
+    const out = { status: r.status, body: await r.json().catch(() => null) };
+    // Like the page: solve the server's puzzle and send again.
+    if (r.status === 428 && out.body?.error === 'pow_required' && !pow) return this.call(method, url, body, { csrf, pow: solve(out.body.challenge, out.body.bits) });
+    return out;
   }
   get = (path) => this.call('GET', '/api/col?path=' + encodeURIComponent(path));
   add = (path, data) => this.call('POST', '/api/col', { path, data });
@@ -568,6 +580,32 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   await owner.add(`${ws}/people`, { name: 'کارمند', role: 'cashier', phone: '09121212122' });
   assert.equal((await staff.add('workspaces', { name: 'پنل خودم', type: 'retail' })).status, 200);
   assert.ok(s.id);
+});
+
+test('the puzzle check refuses missing, wrong, expired and reused answers', () => {
+  const c = challenge(Date.now()).challenge;
+  assert.equal(verify('', 12), false);
+  assert.equal(verify(`${c}|abc`, 12), false);
+  const ans = solve(c, 12);
+  assert.equal(verify(ans, 12), true);
+  assert.equal(verify(ans, 12), false); // only once
+  const forged = ans.replace(/\.[^.|]+\|/, '.AAAAAAAAAAAAAAAAAAAAAA|');
+  assert.equal(verify(forged, 12), false);
+  const old = solve(challenge(Date.now() - 10 * 60 * 1000).challenge, 12);
+  assert.equal(verify(old, 12), false);
+  assert.equal(verify('', 0), true);
+});
+
+test('sign-up, login codes and public forms need the puzzle solved', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const r = await fetch(`${BASE}/api/auth/request`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-smarto': '1' }, body: JSON.stringify({ phone: '09125550101' }) });
+  assert.equal(r.status, 428);
+  const j = await r.json();
+  assert.equal(j.error, 'pow_required');
+  assert.equal(j.bits, 8);
+  const ok = await new Client().call('POST', '/api/auth/request', { phone: '09125550101' });
+  assert.equal(ok.status, 200);
+  const pub = await fetch(`${BASE}/api/public/nope/join`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-smarto': '1' }, body: '{}' });
+  assert.equal(pub.status, 428);
 });
 
 test('the owner downloads all their data as Excel or JSON', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {

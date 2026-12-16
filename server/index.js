@@ -12,11 +12,16 @@ import { adminRoutes } from './admin.js';
 import { clubRoutes } from './club.js';
 import { inviteRoutes } from './invites.js';
 import { exportRoutes } from './export.js';
+import { powRoutes } from './pow.js';
 import { publicRoutes, wsForHost } from './public.js';
 import * as store from './store.js';
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const app = Fastify({ logger: { level: process.env.LOG_LEVEL || 'info' }, bodyLimit: 256 * 1024, trustProxy: true });
+const app = Fastify({ logger: { level: process.env.LOG_LEVEL || 'info' }, bodyLimit: 256 * 1024,
+  // Liara puts one proxy in front of the app. Trusting only that hop means the client's address is
+  // the one the proxy saw, not whatever a client writes into X-Forwarded-For (which would let it dodge
+  // the per-address limits). Set TRUST_PROXY to the number of proxies if that changes.
+  trustProxy: Number(process.env.TRUST_PROXY ?? 1) });
 
 await app.register(cookie);
 await app.register(rateLimit, { global: true, max: 600, timeWindow: '1 minute' });
@@ -54,6 +59,7 @@ adminRoutes(app);
 clubRoutes(app);
 inviteRoutes(app);
 exportRoutes(app);
+powRoutes(app);
 publicRoutes(app);
 
 // Public business pages: /b/<slug>, or the root of a business's own domain (VIP).
