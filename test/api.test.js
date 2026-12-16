@@ -19,7 +19,7 @@ before(async () => {
   if (!DB) return;
   const c = new pg.Client({ connectionString: DB });
   await c.connect();
-  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity, counters cascade');
+  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity, counters, tombstones cascade');
   await c.end();
   srv = spawn(process.execPath, ['server/index.js'], {
     env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000', POW_BITS: '8' },
@@ -581,6 +581,39 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   await owner.add(`${ws}/people`, { name: 'کارمند', role: 'cashier', phone: '09121212122' });
   assert.equal((await staff.add('workspaces', { name: 'پنل خودم', type: 'retail' })).status, 200);
   assert.ok(s.id);
+});
+
+test('open pages fetch only what changed since their last read', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const stranger = new Client();
+  await owner.login('09126464640');
+  await stranger.login('09126464641');
+  const ws = `workspaces/${(await owner.add('workspaces', { name: 'کافه تغییرات', type: 'cafe' })).body.id}`;
+  const col = `${ws}/notices`;
+  const read = (since) => owner.call('GET', `/api/col?path=${encodeURIComponent(col)}&since=${since}`);
+  const a = (await owner.add(col, { title: 'یک' })).body.id;
+  const b = (await owner.add(col, { title: 'دو' })).body.id;
+
+  const first = (await read(0)).body;
+  assert.equal(first.full, true);
+  assert.equal(first.docs.length, 2);
+  // Nothing changed yet: the cursor is a few seconds back, so the last writes may come again, but nothing else.
+  await new Promise((r) => setTimeout(r, 30));
+  const old = Date.now() - 60000;
+  assert.equal((await read(old)).body.full, false);
+
+  const cursor = Date.now();
+  await owner.patch(`${col}/${a}`, { title: 'یک‌ویرایش' });
+  assert.equal((await owner.call('DELETE', '/api/doc?path=' + encodeURIComponent(`${col}/${b}`))).status, 200);
+  const c = (await owner.add(col, { title: 'سه' })).body.id;
+  const delta = (await read(cursor)).body;
+  assert.equal(delta.full, false);
+  assert.deepEqual(delta.docs.map((d) => d.id).sort(), [a, c].sort());
+  assert.deepEqual(delta.deleted, [b]);
+  assert.equal(delta.docs.find((d) => d.id === a).data.title, 'یک‌ویرایش');
+  // A very old cursor gets everything again; outsiders still get nothing.
+  assert.equal((await read(1)).body.full, true);
+  assert.equal((await stranger.call('GET', `/api/col?path=${encodeURIComponent(col)}&since=${cursor}`)).status, 403);
 });
 
 test('a specialist cannot get two appointments at the same time', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
