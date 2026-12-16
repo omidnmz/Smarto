@@ -7,6 +7,7 @@ import { filterRows, checkRecord } from './policy.js';
 import { touch, track } from './metrics.js';
 import * as sales from './sales.js';
 import * as appts from './appts.js';
+import * as plans from './plans.js';
 import { cleanRecord } from './validate.js';
 import * as cashup from './cashup.js';
 import * as approvals from './approvals.js';
@@ -28,8 +29,14 @@ const asObject = (d, p) => {
 };
 // Workspace-level side effects (cost control) run around writes to workspace collections.
 async function hooked(ctx, p, op, data, old = null) {
+  if (p.top === 'workspaces' && p.segs.length <= 2) {
+    // A new panel starts on the basic plan unless the admin makes it.
+    const a = op === 'add' ? { ws: {} } : await wsAccess(ctx, p.wsId);
+    return plans.beforeWsWrite(data, a, isAdmin(ctx.user));
+  }
   if (!p.col) return data;
   const a = await wsAccess(ctx, p.wsId);
+  data = plans.beforeWrite(p, data, a, isAdmin(ctx.user));
   data = await cashup.beforeWrite(p, op, data, a);
   data = approvals.beforeWrite(p, op, data, a, old);
   return appts.beforeWrite(p, op, await sales.beforeWrite(p, op, await costs.beforeWrite(p, op, data, a), a));
@@ -132,7 +139,8 @@ export async function list(ctx, path, since = 0) {
   }
   if (p.col) {
     const rows = p.col === 'people' ? await hidePay(ctx, p, r.rows) : r.rows.map((x) => ({ id: x.id, data: x.data }));
-    return filterRows(await wsAccess(ctx, p.wsId), p, rows);
+    const a = await wsAccess(ctx, p.wsId);
+    return plans.filterRead(p, await filterRows(a, p, rows), a, isAdmin(ctx.user));
   }
   return r.rows.map((x) => ({ id: x.id, data: x.data }));
 }
