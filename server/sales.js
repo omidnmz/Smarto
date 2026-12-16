@@ -1,5 +1,6 @@
 import { q } from './db.js';
 import { AccessError } from './access.js';
+import { checkDiscount } from './approvals.js';
 
 // Sales of products (shop till, online-shop orders, gold invoices) are priced and taken out of stock
 // here, on the server, so two tills selling the same item at once cannot overwrite each other's stock,
@@ -86,14 +87,19 @@ export async function beforeWrite(p, op, data, a) {
       delete data.items;
       delete data.amount;
       delete data.total;
+      delete data.gross;
+      delete data.discount;
     }
     return data;
   }
   if (p.col === 'rsales') {
     const items = await priceLines(p.wsId, data.items, true);
-    const amount = items.length ? linesTotal(items) : Math.round(num(data.amount));
-    if (!(amount > 0)) throw new AccessError(400, 'bad_data');
-    return { ...data, items, amount };
+    const gross = items.length ? linesTotal(items) : Math.round(num(data.amount));
+    if (!(gross > 0)) throw new AccessError(400, 'bad_data');
+    // A discount beyond the panel's limit needs a manager (server/approvals.js).
+    const discount = checkDiscount(a, gross, data.discount);
+    const { discount: _d, gross: _g, ...rest } = data;
+    return discount ? { ...rest, items, gross, discount, amount: gross - discount } : { ...rest, items, amount: gross };
   }
   if (p.col === 'sorders') {
     const items = await priceLines(p.wsId, data.items, false);
