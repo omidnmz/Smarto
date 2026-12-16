@@ -2,12 +2,14 @@ import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
+import { checkConfig } from './config.js';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import compress from '@fastify/compress';
 import fstatic from '@fastify/static';
 import { migrate } from './db.js';
 import { migrateSales } from './sales.js';
+import { migrateSmsQueue, startSmsWorker } from './smsqueue.js';
 import { seedSamples } from './seed.js';
 import { authRoutes, currentUser } from './auth.js';
 import { AccessError } from './access.js';
@@ -27,6 +29,13 @@ const app = Fastify({ logger: { level: process.env.LOG_LEVEL || 'info' }, bodyLi
   // the one the proxy saw, not whatever a client writes into X-Forwarded-For (which would let it dodge
   // the per-address limits). Set TRUST_PROXY to the number of proxies if that changes.
   trustProxy: Number(process.env.TRUST_PROXY ?? 1) });
+
+const cfg = checkConfig();
+cfg.warnings.forEach((w) => app.log.warn(`config: ${w}`));
+if (cfg.errors.length) {
+  cfg.errors.forEach((e) => app.log.fatal(`config: ${e}`));
+  process.exit(1);
+}
 
 // A request that says JSON but has no body (the panel's deletes did this) is read as having no
 // body instead of being refused.
@@ -99,6 +108,8 @@ app.get('/api/col', async (req) => {
   if (req.query.since !== undefined) return store.listSince(ctxOf(req), path, req.query.since);
   return { docs: await store.list(ctxOf(req), path) };
 });
+// A new business and its first records, all or nothing.
+app.post('/api/business', async (req) => store.createBusiness(ctxOf(req), req.body));
 app.post('/api/col', async (req) => {
   const { id, data } = await store.addDoc(ctxOf(req), String(req.body?.path || ''), req.body?.data);
   // Running numbers the server handed out (receipt, car, property or file number).
@@ -135,6 +146,7 @@ app.setNotFoundHandler((req, reply) => {
 await migrate();
 await migrateMetrics();
 await migrateSales();
+await migrateSmsQueue();
 if (process.env.SEED_SAMPLES !== 'false') {
   // Samples are reloaded on every start so their dates stay current; only the admin can change them anyway.
   const added = await seedSamples({ reset: true, log: app.log });
@@ -142,5 +154,6 @@ if (process.env.SEED_SAMPLES !== 'false') {
 }
 await store.pruneTombstones();
 setInterval(() => store.pruneTombstones().catch((e) => app.log.error(e)), 6 * 3600000).unref();
+startSmsWorker({ log: app.log, onChange: (parent) => store.bus.emit('change', parent) });
 const port = Number(process.env.PORT || 3000);
 await app.listen({ port, host: '0.0.0.0' });

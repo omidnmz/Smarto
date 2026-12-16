@@ -19,7 +19,7 @@ before(async () => {
   if (!DB) return;
   const c = new pg.Client({ connectionString: DB });
   await c.connect();
-  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity, counters, tombstones cascade');
+  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity, counters, tombstones, sms_queue cascade');
   await c.end();
   srv = spawn(process.execPath, ['server/index.js'], {
     env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000', POW_BITS: '8' },
@@ -1295,6 +1295,67 @@ test('closing the till: the server works out what should be in the drawer', { sk
   await stylist.login('09125550704');
   const salon = await stylist.add('workspaces', { name: 'سالن', type: 'salon' });
   assert.equal((await stylist.add(`workspaces/${salon.body.id}/closings`, { counted: 1 })).status, 400);
+});
+
+test('the server checks amounts and dates, and makes a new business all at once', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const me = await owner.login('09125550401');
+  const mk = (ws, docs) => owner.call('POST', '/api/business', { ws, docs });
+  // A bad record anywhere means nothing is made.
+  const bad = await mk({ name: 'نیمه‌کاره', type: 'cafe' }, [
+    { col: 'people', data: { name: 'مالک', role: 'owner', uid: me.id } },
+    { col: 'menu', data: { name: 'لاته', price: 'گران' } },
+  ]);
+  assert.equal(bad.status, 400);
+  assert.equal(bad.body.field, 'price');
+  assert.equal((await mk({ name: 'نیمه‌کاره', type: 'cafe' }, [{ col: 'secrets', data: {} }])).status, 400);
+  assert.equal((await owner.get('workspaces')).body.docs.filter((x) => x.data.ownerUid === me.id).length, 0);
+
+  const r = await mk({ name: 'کافه یکجا', type: 'cafe', plan: 'vip' }, [
+    { col: 'people', data: { name: 'مالک', role: 'owner', uid: me.id } },
+    { col: 'people', data: { name: 'سارا', role: 'waiter', uid: 'someone-else' } },
+    { col: 'menu', data: { name: 'لاته', price: '۱۲۰٬۰۰۰' } },
+    { col: 'tasks', data: { title: 'شروع', from: '$0', to: '$0', due: '2026-01-01' } },
+  ]);
+  assert.equal(r.status, 200);
+  const ws = `workspaces/${r.body.id}`;
+  assert.equal(r.body.ws.ownerUid, me.id);
+  assert.equal(r.body.ws.plan, undefined);
+  assert.ok(r.body.ws.createdAt > 0);
+  const people = (await owner.get(`${ws}/people`)).body.docs;
+  assert.equal(people.find((x) => x.data.role === 'owner').data.uid, me.id);
+  assert.equal(people.find((x) => x.data.name === 'سارا').data.uid, undefined);
+  assert.equal((await owner.get(`${ws}/menu`)).body.docs[0].data.price, 120000);
+  const task = (await owner.get(`${ws}/tasks`)).body.docs[0].data;
+  assert.equal(task.from, r.body.ids[0]);
+  assert.equal(task.to, r.body.ids[0]);
+  // The second panel follows the same rule as before: it needs a Pro panel.
+  assert.equal((await mk({ name: 'دومی', type: 'cafe' }, [])).body.error, 'multi_needs_pro');
+
+  // Amounts typed as text become numbers; text, broken dates and huge values are refused.
+  const sale = await owner.add(`${ws}/costs`, { title: 'شیر', amount: '۴۵,۰۰۰', date: '2026-02-03' });
+  assert.equal(sale.status, 200);
+  assert.equal((await owner.get(`${ws}/costs`)).body.docs[0].data.amount, 45000);
+  assert.equal((await owner.add(`${ws}/costs`, { title: 'x', amount: 'زیاد' })).body.field, 'amount');
+  assert.equal((await owner.add(`${ws}/costs`, { title: 'x', amount: 1e15 })).status, 400);
+  assert.equal((await owner.add(`${ws}/costs`, { title: 'x', amount: 1, date: '1404/11/14' })).body.field, 'date');
+  assert.equal((await owner.add(`${ws}/costs`, { title: 'x'.repeat(6000), amount: 1 })).body.field, 'title');
+  assert.equal((await owner.patch(`${ws}/costs/${sale.body.id}`, { amount: { $gt: 1 } })).status, 400);
+  assert.equal((await owner.add(`${ws}/costs`, { title: 'خالی', amount: '' })).status, 200);
+});
+
+test('settings that would make the live site unsafe stop the start', async () => {
+  const { checkConfig } = await import('../server/config.js');
+  const prod = { NODE_ENV: 'production', DATABASE_URL: 'x', ADMIN_PHONE: '0912', KAVENEGAR_API_KEY: 'k', KAVENEGAR_TEMPLATE: 't', KAVENEGAR_SENDER: 's' };
+  assert.equal(checkConfig({ ...prod }).errors.length, 1);
+  assert.equal(checkConfig({ ...prod, SESSION_SECRET: 'dev-secret' }).errors.length, 1);
+  assert.deepEqual(checkConfig({ ...prod, SESSION_SECRET: 'a'.repeat(40) }), { errors: [], warnings: [] });
+  assert.equal(checkConfig({ ...prod, SESSION_SECRET: 'short-but-set' }).warnings.length, 1);
+  assert.equal(checkConfig({ ...prod, SESSION_SECRET: 'a'.repeat(40), PORT: 'abc' }).errors.length, 1);
+  // Outside production nothing stops the start; the missing pieces are warnings.
+  const dev = checkConfig({ DATABASE_URL: 'x' });
+  assert.equal(dev.errors.length, 0);
+  assert.ok(dev.warnings.length >= 3);
 });
 
 test('what Pro adds is locked on the server, not only hidden in the panel', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {

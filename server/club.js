@@ -1,9 +1,10 @@
-import { q } from './db.js';
+import { q, pool } from './db.js';
 import { wsAccess, AccessError } from './access.js';
 import { isPaid } from './costs.js';
 import { assertActive } from './subscription.js';
 import { newId, normalizePhone } from './ids.js';
 import { bus } from './store.js';
+import { enqueue, kick } from './smsqueue.js';
 
 // SMS to a business's own customers (customer club, Pro/VIP). Each panel has a monthly allowance;
 // every send is logged in its smslog. Without KAVENEGAR_API_KEY and KAVENEGAR_SENDER nothing leaves
@@ -20,13 +21,6 @@ export async function smsUsed(wsId) {
   return Number(r.rows[0].n);
 }
 export const quotaOf = (ws) => Number(ws.smsQuota) || SMS_QUOTA[ws.plan] || 0;
-
-async function kavenegar(receptors, message) {
-  const url = `https://api.kavenegar.com/v1/${encodeURIComponent(process.env.KAVENEGAR_API_KEY)}/sms/send.json`;
-  const body = new URLSearchParams({ receptor: receptors.join(','), message, sender: process.env.KAVENEGAR_SENDER });
-  const res = await fetch(url, { method: 'POST', body });
-  if (!res.ok) throw new Error('sms_failed:' + res.status + ' ' + (await res.text().catch(() => '')).slice(0, 200));
-}
 
 export function clubRoutes(app) {
   app.get('/api/sms/status', async (req) => {
@@ -57,27 +51,32 @@ export function clubRoutes(app) {
     // Advertising messages must carry the opt-out keyword by law.
     if (kind === 'promo' && !/لغو\s*(11|۱۱)/.test(text)) text += '\nلغو۱۱';
     const personal = text.includes('{نام}');
-    let status = configured() ? 'فرستاده شد' : 'آزمایشی';
-    let error = '';
-    if (configured()) {
-      try {
-        if (personal) for (const r of to) await kavenegar([r.phone], text.replaceAll('{نام}', r.name || 'دوست عزیز'));
-        else for (let i = 0; i < to.length; i += 200) await kavenegar(to.slice(i, i + 200).map((r) => r.phone), text);
-      } catch (e) {
-        status = 'خطا';
-        error = String(e.message).slice(0, 200);
-        req.log.error({ err: error }, 'customer sms failed');
-      }
-    }
+    // Live sends go to the queue (server/smsqueue.js) and get their final status there.
+    const status = configured() ? 'در صف' : 'آزمایشی';
     const id = newId();
     const parent = `workspaces/${wsId}/smslog`;
     const data = {
-      date: new Date().toISOString().slice(0, 10), month: monthKey(), kind, text, count: to.length, status, error,
+      date: new Date().toISOString().slice(0, 10), month: monthKey(), kind, text, count: to.length, status, error: '',
       to: to.slice(0, 200).map((r) => r.phone), segment: String(req.body?.segment || '').slice(0, 60), by: req.user.id, createdAt: Date.now(),
     };
-    await q('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`${parent}/${id}`, parent, id, data, Date.now()]);
+    const items = !configured() ? [] : personal
+      ? to.map((r) => ({ to: [r.phone], text: text.replaceAll('{نام}', r.name || 'دوست عزیز') }))
+      : Array.from({ length: Math.ceil(to.length / 200) }, (_, i) => ({ to: to.slice(i * 200, i * 200 + 200).map((r) => r.phone), text }));
+    // The log record and its messages are stored together, so neither is left without the other.
+    const c = await pool.connect();
+    try {
+      await c.query('begin');
+      await c.query('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`${parent}/${id}`, parent, id, data, Date.now()]);
+      await enqueue(`${parent}/${id}`, items, c);
+      await c.query('commit');
+    } catch (e) {
+      await c.query('rollback').catch(() => {});
+      throw e;
+    } finally {
+      c.release();
+    }
+    if (items.length) kick();
     bus.emit('change', parent);
-    if (status === 'خطا') throw new AccessError(502, 'sms_failed');
     return { ok: true, status, count: to.length };
   });
 }
