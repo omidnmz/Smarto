@@ -305,6 +305,7 @@ test('customer club SMS', { skip: !DB && 'TEST_DATABASE_URL not set' }, async ()
   assert.deepEqual((await owner.call('GET', `/api/sms/status?ws=${w.body.id}`)).body, { quota: 2, used: 1, live: false });
 });
 
+const join2 = (code, phone) => new Client().call('POST', '/api/auth/signup', { phone, password: '123456', code });
 test('phone and password accounts', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const a = new Client();
   const b = new Client();
@@ -327,9 +328,28 @@ test('phone and password accounts', { skip: !DB && 'TEST_DATABASE_URL not set' }
   assert.equal((await b.call('POST', '/api/auth/signup', { phone: '09123334445', password: 'another1', code: inv.body.code })).body.error, 'bad_invite');
   const list = (await admin.call('GET', '/api/admin/invites')).body.invites;
   const used = list.find((x) => x.id === inv.body.id);
-  assert.equal(used.usedPhone, ph);
+  assert.deepEqual(used.phones, [ph]);
+  assert.equal(used.shared, false);
   assert.equal(used.note, 'کافه تست');
   assert.equal((await a.call('POST', '/api/admin/invites', {})).status, 403);
+
+  // A shared code lets several people sign up, up to its cap, until it is revoked.
+  const sh = (await admin.call('POST', '/api/admin/invites', { shared: true, maxUses: 2, days: 30, note: 'پایلوت' })).body;
+  assert.equal(sh.shared, true);
+  const join = (phone) => new Client().call('POST', '/api/auth/signup', { phone, password: '123456', code: sh.code });
+  assert.equal((await join('09123334451')).status, 200);
+  assert.equal((await join('09123334452')).status, 200);
+  assert.equal((await join('09123334453')).body.error, 'bad_invite');
+  const row = (await admin.call('GET', '/api/admin/invites')).body.invites.find((x) => x.id === sh.id);
+  assert.equal(row.uses, 2);
+  assert.deepEqual(row.phones, ['09123334451', '09123334452']);
+  const open = (await admin.call('POST', '/api/admin/invites', { shared: true })).body;
+  assert.equal(open.maxUses, null);
+  assert.equal((await join2(open.code, '09123334454')).status, 200);
+  assert.equal((await admin.call('DELETE', `/api/admin/invites?id=${open.id}`)).status, 200);
+  assert.equal((await join2(open.code, '09123334455')).body.error, 'bad_invite');
+  // A shared signup code cannot be used to join a team.
+  assert.equal((await a.call('POST', '/api/invite/accept', { code: sh.code })).body.error, 'bad_invite');
   assert.equal((await a.call('GET', '/api/admin/invites')).status, 403);
   assert.equal((await b.call('POST', '/api/auth/login', { phone: ph, password: 'nope12' })).body.error, 'wrong_password');
   assert.equal((await b.call('POST', '/api/auth/login', { phone: ph, password: '123456' })).status, 200);

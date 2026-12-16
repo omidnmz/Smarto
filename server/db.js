@@ -65,6 +65,11 @@ create table if not exists invites (
   used_by text,
   used_at bigint
 );
+-- 'shared' codes are given to many people: they count uses, up to an optional cap.
+alter table invites add column if not exists max_uses int;
+alter table invites add column if not exists uses int not null default 0;
+-- The invite code an account signed up with, so the admin sees who came in on which code.
+alter table users add column if not exists invite_id text;
 create index if not exists docs_parent_idx on docs(parent);
 create index if not exists docs_people_uid_idx on docs((data->>'uid')) where parent like 'workspaces/%/people';
 create index if not exists docs_people_phone_idx on docs((data->>'phone')) where parent like 'workspaces/%/people';

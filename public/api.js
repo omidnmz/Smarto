@@ -92,7 +92,7 @@
       block: (id, blocked) => call('POST', '/api/admin/user', { id, blocked }),
       resetPassword: (id) => call('POST', '/api/admin/password', { id }),
       invites: () => call('GET', '/api/admin/invites'),
-      newInvite: (note) => call('POST', '/api/admin/invites', { note }),
+      newInvite: (o) => call('POST', '/api/admin/invites', o),
       revokeInvite: (id) => call('DELETE', '/api/admin/invites?id=' + encodeURIComponent(id)),
     },
     reconnect: () => { stream(); subs.forEach((_, p) => soon(p)); },

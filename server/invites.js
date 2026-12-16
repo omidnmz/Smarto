@@ -8,6 +8,7 @@ import { bus } from './store.js';
 // - a team member is linked to a business by a staff code the owner (or GM) made for that person,
 //   unless their account has proven its phone with a login code.
 const SIGNUP_DAYS = 30;
+const MAX_DAYS = 365;
 const STAFF_DAYS = 7;
 const pepper = () => process.env.SESSION_SECRET || 'dev-secret';
 const hashOf = (code) => sha256('invite:' + code + pepper());
@@ -20,6 +21,7 @@ async function lockInvite(c, raw) {
   const r = await c.query('select * from invites where code_hash=$1 for update', [hashOf(code)]);
   const inv = r.rows[0];
   if (!inv || inv.used_by || Number(inv.expires_at) < Date.now()) throw new AccessError(400, 'bad_invite');
+  if (inv.kind === 'shared' && inv.max_uses != null && inv.uses >= inv.max_uses) throw new AccessError(400, 'bad_invite');
   return inv;
 }
 
@@ -43,7 +45,8 @@ async function useInvite(c, inv, user) {
       [linked, user.id, Date.now()],
     );
   }
-  await c.query('update invites set used_by=$2, used_at=$3 where id=$1', [inv.id, user.id, Date.now()]);
+  if (inv.kind === 'shared') await c.query('update invites set uses=uses+1, used_at=$2 where id=$1', [inv.id, Date.now()]);
+  else await c.query('update invites set used_by=$2, used_at=$3, uses=1 where id=$1', [inv.id, user.id, Date.now()]);
   return linked;
 }
 
@@ -70,12 +73,12 @@ async function tx(fn) {
 
 // Makes a new account with an invite code, in one transaction: a wrong code creates nothing,
 // and a code is used only once even if two people try it at the same moment.
-// `insertUser(c)` inserts the account and returns { id, phone }.
+// `insertUser(c, inviteId)` inserts the account and returns { id, phone }.
 export async function signupWithInvite(rawCode, insertUser) {
   let linked = null;
   const user = await tx(async (c) => {
     const inv = await lockInvite(c, rawCode);
-    const u = await insertUser(c);
+    const u = await insertUser(c, inv.id);
     linked = await useInvite(c, inv, u);
     return u;
   });
@@ -129,37 +132,45 @@ export function inviteRoutes(app) {
     if (!isAdmin(req.user)) throw new AccessError(403, 'permission_denied');
   };
 
-  // Signup codes the admin hands to pilot customers. The code itself is shown only once.
+  // Signup codes the admin hands to pilot customers: a one-time code for one person, or a shared
+  // code for many (for example everyone who joins this month), with an optional cap on uses.
+  // The code itself is shown only once.
   app.post('/api/admin/invites', async (req) => {
     needAdmin(req);
     const note = String(req.body?.note || '').trim().slice(0, 100);
+    const shared = req.body?.shared === true;
+    const days = Math.min(MAX_DAYS, Math.max(1, Math.floor(Number(req.body?.days) || SIGNUP_DAYS)));
+    const cap = Math.floor(Number(req.body?.maxUses) || 0);
+    const maxUses = shared ? (cap > 0 ? Math.min(cap, 100000) : null) : 1;
     const code = inviteCode();
     const id = newId();
-    const expiresAt = Date.now() + SIGNUP_DAYS * day;
+    const expiresAt = Date.now() + days * day;
     await q(
-      `insert into invites(id,code_hash,kind,note,created_by,created_at,expires_at) values($1,$2,'signup',$3,$4,$5,$6)`,
-      [id, hashOf(code), note, req.user.id, Date.now(), expiresAt],
+      `insert into invites(id,code_hash,kind,note,created_by,created_at,expires_at,max_uses) values($1,$2,$3,$4,$5,$6,$7,$8)`,
+      [id, hashOf(code), shared ? 'shared' : 'signup', note, req.user.id, Date.now(), expiresAt, maxUses],
     );
-    return { id, code, expiresAt };
+    return { id, code, expiresAt, shared, maxUses };
   });
 
   app.get('/api/admin/invites', async (req) => {
     needAdmin(req);
     const r = await q(
-      `select i.id, i.note, i.created_at, i.expires_at, i.used_at, u.phone as used_phone
-       from invites i left join users u on u.id=i.used_by where i.kind='signup' order by i.created_at desc limit 300`,
+      `select i.id, i.kind, i.note, i.created_at, i.expires_at, i.used_at, i.uses, i.max_uses,
+         coalesce((select json_agg(u.phone order by u.created_at) from users u where u.invite_id=i.id or u.id=i.used_by), '[]') as phones
+       from invites i where i.kind in ('signup','shared') order by i.created_at desc limit 300`,
     );
     return {
       invites: r.rows.map((x) => ({
-        id: x.id, note: x.note, createdAt: Number(x.created_at), expiresAt: Number(x.expires_at),
-        usedAt: Number(x.used_at) || null, usedPhone: x.used_phone || '',
+        id: x.id, shared: x.kind === 'shared', note: x.note, createdAt: Number(x.created_at), expiresAt: Number(x.expires_at),
+        usedAt: Number(x.used_at) || null, uses: x.uses, maxUses: x.max_uses, phones: x.phones,
       })),
     };
   });
 
   app.delete('/api/admin/invites', async (req) => {
     needAdmin(req);
-    await q(`delete from invites where id=$1 and kind='signup' and used_by is null`, [String(req.query?.id || '')]);
+    // Revoking ends the code now and keeps its history.
+    await q(`update invites set expires_at=$2 where id=$1 and kind in ('signup','shared') and expires_at>$2`, [String(req.query?.id || ''), Date.now()]);
     return { ok: true };
   });
 }

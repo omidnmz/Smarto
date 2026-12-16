@@ -1649,13 +1649,21 @@ function scrAdmin(){
   }
   if(tab==='codes'){
     if(!admInv){loadAdmInv();return head+empty('در حال بارگذاری…')}
-    const c=ui.admCode, open=admInv.filter(x=>!x.usedAt&&x.expiresAt>Date.now());
-    return head+`<section class="card"><h3>ساخت کد ثبت‌نام</h3><p class="small muted" style="margin:0">ثبت‌نام فعلاً فقط با کد دعوت است. برای هر کسب‌وکار پایلوت یک کد بساز و برای صاحبش بفرست. هر کد یک‌بار مصرف است و ۳۰ روز اعتبار دارد. کارمندها کدشان را از صاحب کسب‌وکار می‌گیرند.</p>
-      <form class="f" data-form="admcode" style="padding:0"><label class="full">برای چه کسی؟ (اختیاری)<input id="ac-note" name="note" maxlength="100" placeholder="مثلاً کافه نارنج، آقای احمدی"></label><button class="btn full">ساخت کد</button></form>
-      ${c?`<div class="m">کد${c.note?' «'+esc(c.note)+'»':''}: <b class="num" dir="ltr">${esc(fmtInv(c.code))}</b> · این کد فقط همین حالا نمایش داده می‌شود. <button class="chip" data-copyadmcode="1">کپی پیام</button></div>`:''}</section>
-      <section class="card"><div class="row"><h3>کدهای ساخته‌شده</h3><span class="small muted">${fmtN(open.length)} کد آماده استفاده</span></div>
-      ${admInv.length?`<ul class="list">${admInv.map(x=>{const st=x.usedAt?'used':x.expiresAt<Date.now()?'exp':'open';return `<li class="${st==='open'?'':'done'}"><div class="grow"><div class="t">${esc(x.note||'بدون یادداشت')} ${st==='used'?'<span class="pill p-ok">استفاده شد</span>':st==='exp'?'<span class="pill p-mute">منقضی</span>':'<span class="pill p-info">آماده</span>'}</div>
-        <div class="m">ساخته ${jd(tsDay(x.createdAt))}${st==='used'?' · ثبت‌نام <span class="num">'+esc(x.usedPhone)+'</span> '+ago(x.usedAt):st==='open'?' · معتبر تا '+jd(tsDay(x.expiresAt)):''}</div></div>
+    const c=ui.admCode, now=Date.now();
+    const stOf=x=>x.expiresAt<now?'exp':x.shared?(x.maxUses&&x.uses>=x.maxUses?'full':'open'):(x.usedAt?'used':'open');
+    const open=admInv.filter(x=>stOf(x)==='open');
+    const sh=ui.admShared!==false;
+    return head+`<section class="card"><h3>ساخت کد ثبت‌نام</h3><p class="small muted" style="margin:0">ثبت‌نام فعلاً فقط با کد دعوت است. <b>کد مشترک</b> را به همه کسانی می‌دهی که در این مدت ثبت‌نام می‌کنند؛ <b>کد یک‌نفره</b> فقط یک بار کار می‌کند. کارمندها کدشان را از صاحب کسب‌وکار می‌گیرند.</p>
+      <div class="seg" role="group"><button type="button" data-admshared="1" aria-pressed="${sh}">کد مشترک</button><button type="button" data-admshared="0" aria-pressed="${!sh}">کد یک‌نفره</button></div>
+      <form class="f" data-form="admcode" style="padding:0"><label class="full">${sh?'یادداشت (اختیاری)':'برای چه کسی؟ (اختیاری)'}<input id="ac-note" name="note" maxlength="100" placeholder="${sh?'مثلاً پایلوت دی‌ماه':'مثلاً کافه نارنج، آقای احمدی'}"></label>
+        <label>اعتبار (روز)<input id="ac-days" name="days" type="number" min="1" max="365" value="30" data-keep="1"></label>
+        ${sh?'<label>سقف تعداد نفر (اختیاری)<input id="ac-max" name="maxUses" type="number" min="1" placeholder="مثلاً ۲۰"></label>':''}
+        <button class="btn full">ساخت ${sh?'کد مشترک':'کد'}</button></form>
+      ${c?`<div class="m">${c.shared?'کد مشترک':'کد'}${c.note?' «'+esc(c.note)+'»':''}: <b class="num" dir="ltr">${esc(fmtInv(c.code))}</b> · این کد فقط همین حالا نمایش داده می‌شود؛ یادداشتش کن. <button class="chip" data-copyadmcode="1">کپی پیام</button></div>`:''}</section>
+      <section class="card"><div class="row"><h3>کدهای ساخته‌شده</h3><span class="small muted">${fmtN(open.length)} کد فعال</span></div>
+      ${admInv.length?`<ul class="list">${admInv.map(x=>{const st=stOf(x);return `<li class="${st==='open'?'':'done'}"><div class="grow"><div class="t">${esc(x.note||'بدون یادداشت')} <span class="pill p-mute">${x.shared?'مشترک':'یک‌نفره'}</span> ${st==='used'?'<span class="pill p-ok">استفاده شد</span>':st==='full'?'<span class="pill p-ok">تکمیل شد</span>':st==='exp'?'<span class="pill p-mute">منقضی یا باطل</span>':'<span class="pill p-info">فعال</span>'}</div>
+        <div class="m">ساخته ${jd(tsDay(x.createdAt))}${st==='open'?' · معتبر تا '+jd(tsDay(x.expiresAt)):''}${x.shared?' · '+fmtN(x.uses)+(x.maxUses?' از '+fmtN(x.maxUses):'')+' نفر ثبت‌نام کرده‌اند':''}</div>
+        ${x.phones.length?`<div class="m">${x.phones.slice(0,30).map(ph=>'<span class="num">'+esc(ph)+'</span>').join(' · ')}${x.phones.length>30?' …':''}</div>`:''}</div>
         ${st==='open'?`<button class="lnk del ${armed==='rev/'+x.id?'armed':''}" data-admrevoke="${x.id}">${armed==='rev/'+x.id?'باطل شود؟':'باطل کردن'}</button>`:''}</li>`}).join('')}</ul>`:empty('هنوز کدی ساخته نشده است.')}</section>`;
   }
   if(tab==='panels'){
@@ -2523,9 +2531,10 @@ V.addEventListener('click',async e=>{
   if(d.logout){try{await smarto.logout()}catch(e){}myUid=null;myPhone=null;amOwner=false;renderAcct();smarto.reconnect();subscribeAccountData();uiView='landing';render();toast('از حساب خارج شدی');return}
   if(d.admin){uiView='admin';adm=null;ui.admQ='';render();window.scrollTo({top:0});return}
   if(d.admreload){adm=null;admInv=null;render();return}
+  if(d.admshared){ui.admShared=d.admshared==='1';ui.admCode=null;render();return}
   if(d.staffinv){const p=state.people.find(x=>x.id===d.staffinv);if(!p)return;try{const r=await smarto.staffInvite(ws.id,p.id);ui.staffInv={pid:p.id,name:p.name,phone:p.phone,code:r.code,exp:r.expiresAt};render()}catch(e){toast(e.code==='already_joined'?'این عضو قبلاً وارد شده است':e.code==='no_phone'?'اول شماره موبایلش را ثبت کن':e.status===403?'فقط مالک یا مدیر کل می‌تواند دعوت بفرستد':'کد ساخته نشد')}return}
   if(d.copyinv){const t=staffInvText();try{await navigator.clipboard.writeText(t);toast('پیام دعوت کپی شد')}catch(e){toast('کپی نشد')}return}
-  if(d.copyadmcode){const c=ui.admCode;const t=`کد دعوت اسمارتو: ${fmtInv(c.code)}\nدر ${location.origin} با شماره موبایلت ثبت‌نام کن و این کد را بزن. این کد یک‌بار مصرف است و تا ${jd(tsDay(c.exp))} معتبر است.`;try{await navigator.clipboard.writeText(t);toast('پیام کپی شد')}catch(e){toast('کپی نشد')}return}
+  if(d.copyadmcode){const c=ui.admCode;const t=`کد دعوت اسمارتو: ${fmtInv(c.code)}\nدر ${location.origin} با شماره موبایلت ثبت‌نام کن و این کد را بزن. این کد ${c.shared?'':'یک‌بار مصرف است و '}تا ${jd(tsDay(c.exp))} معتبر است.`;try{await navigator.clipboard.writeText(t);toast('پیام کپی شد')}catch(e){toast('کپی نشد')}return}
   if(d.admrevoke){if(armed!=='rev/'+d.admrevoke){armed='rev/'+d.admrevoke;render();return}armed=null;try{await smarto.admin.revokeInvite(d.admrevoke);admInv=null;render()}catch(e){toast('باطل نشد')}return}
   if(d.admtab){ui.admTab=d.admtab;ui.admQ='';armed=null;render();return}
   if(d.admplan){ui.admPlan=d.admplan;render();return}
@@ -2683,8 +2692,8 @@ V.addEventListener('submit',async e=>{
     try{await smarto.acceptInvite(code);resetForm(f);await loadAccount();smarto.reconnect();subscribeAccountData();render();toast('به تیم پیوستی؛ پنل کسب‌وکار در فهرست تو اضافه شد')}
     catch(err){const c=err.code;toast(c==='bad_invite'?'کد دعوت درست نیست، استفاده شده یا منقضی شده است':c==='invite_phone'?'این کد برای شماره موبایل دیگری ساخته شده است':c==='already_joined'?'این عضو تیم قبلاً به حسابی وصل شده است':c==='too_many'||err.status===429?'چند دقیقه دیگر امتحان کن':'خطا، دوباره امتحان کن')}
     return}
-  if(f.dataset.form==='admcode'){const note=String(new FormData(f).get('note')||'');
-    try{const r=await smarto.admin.newInvite(note);resetForm(f);ui.admCode={code:r.code,note,exp:r.expiresAt};admInv=null;render()}catch(e){toast('کد ساخته نشد')}
+  if(f.dataset.form==='admcode'){const fd=new FormData(f), note=String(fd.get('note')||''), shared=ui.admShared!==false;
+    try{const r=await smarto.admin.newInvite({note,shared,days:+toEn(String(fd.get('days')||'30'))||30,maxUses:+toEn(String(fd.get('maxUses')||''))||0});resetForm(f);ui.admCode={code:r.code,note,exp:r.expiresAt,shared};admInv=null;render()}catch(e){toast('کد ساخته نشد')}
     return}
   if(f.dataset.form==='setpw'){const fd=new FormData(f), next=String(fd.get('next')||'');if(next!==String(fd.get('next2')||'')){toast('رمز جدید و تکرارش یکی نیستند');return}
     try{await smarto.setPassword(String(fd.get('current')||''),next);myHasPw=true;render();toast('رمز ذخیره شد')}

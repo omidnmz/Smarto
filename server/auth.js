@@ -123,12 +123,12 @@ export function authRoutes(app) {
     if (!String(req.body?.code || '').trim()) return reply.code(400).send({ error: 'invite_required' });
     let u;
     try {
-      u = await signupWithInvite(req.body.code, async (c) => {
+      u = await signupWithInvite(req.body.code, async (c, inviteId) => {
         const id = newId();
         const r = await c.query(
-          `insert into users(id,phone,created_at,password_hash,phone_verified) values($1,$2,$3,$4,false)
+          `insert into users(id,phone,created_at,password_hash,phone_verified,invite_id) values($1,$2,$3,$4,false,$5)
            on conflict(phone) do nothing returning id`,
-          [id, phone, Date.now(), hashPassword(pw)],
+          [id, phone, Date.now(), hashPassword(pw), inviteId],
         );
         if (!r.rows[0]) throw Object.assign(new Error('exists'), { exists: true });
         return { id, phone };
