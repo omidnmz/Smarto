@@ -3,6 +3,7 @@ import { q, pool } from './db.js';
 import { newId, normalizePhone } from './ids.js';
 import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, AccessError } from './access.js';
 import * as costs from './costs.js';
+import { filterRows, checkRecord } from './policy.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
 export const bus = new EventEmitter();
@@ -35,6 +36,8 @@ async function cleanPerson(p, data) {
   return data;
 }
 
+const stored = async (path) => (await q('select data from docs where path=$1', [path])).rows[0]?.data || null;
+
 export async function list(ctx, path) {
   const p = parsePath(path, 'col');
   await assertRead(ctx, p);
@@ -59,12 +62,14 @@ export async function list(ctx, path) {
   } else {
     r = await q('select id, data from docs where parent=$1', [path]);
   }
+  if (p.col) return filterRows(await wsAccess(ctx, p.wsId), p, r.rows.map((x) => ({ id: x.id, data: x.data })));
   return r.rows.map((x) => ({ id: x.id, data: x.data }));
 }
 
 export async function add(ctx, path, data) {
   const p = parsePath(path, 'col');
   data = await cleanPerson(p, await checkWrite(ctx, p, 'add', asObject(data)));
+  if (p.col) data = await checkRecord(await wsAccess(ctx, p.wsId), p, 'add', null, data);
   data = await hooked(ctx, p, 'add', data);
   const id = newId();
   await q('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`${path}/${id}`, path, id, data, now()]);
@@ -76,6 +81,7 @@ export async function add(ctx, path, data) {
 export async function update(ctx, path, data, { replace = false } = {}) {
   const p = parsePath(path, 'doc');
   data = await cleanPerson(p, await checkWrite(ctx, p, replace ? 'set' : 'update', asObject(data)));
+  if (p.col) data = await checkRecord(await wsAccess(ctx, p.wsId), p, replace ? 'set' : 'update', await stored(path), data);
   data = await hooked(ctx, p, replace ? 'set' : 'update', data);
   const parent = p.segs.slice(0, -1).join('/');
   const id = p.segs[p.segs.length - 1];
@@ -104,6 +110,7 @@ export async function remove(ctx, path) {
     return;
   }
   await checkWrite(ctx, p, 'delete', null);
+  if (p.col) await checkRecord(await wsAccess(ctx, p.wsId), p, 'delete', await stored(path), null);
   const parent = p.segs.slice(0, -1).join('/');
   const r = await q('delete from docs where path=$1 returning data', [path]);
   announce(parent);

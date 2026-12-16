@@ -181,7 +181,11 @@ const pname=id=>{const p=person(id);return p?p.name:'—'};
 const saleAmt=s=>(+s.qty||0)*(+s.price||0);
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,1800)}
 const empty=t=>`<div class="empty">${t}</div>`;
-const delBtn=(col,id,label='حذف')=>{const on=armed===col+'/'+id;return `<button class="lnk del ${on?'armed':''}" data-del="${col}/${id}">${on?'حذف شود؟':label}</button>`};
+// Mirrors server/policy.js: only managers delete records that carry money; others cancel instead.
+const MONEY_COLS=new Set(['sales','orders','payments','sorders','forders','rsales','gsales','ledger','checks','cdeals','deals','plans','dues','costs','purchases','salaries','jobs','appointments','products','menu','inventory','parts','services','cars','listings','units','members']);
+const DELETERS={dues:['owner','gm','accountant'],costs:['owner','gm','manager','accountant'],salaries:['owner','gm']};
+const canDel=col=>!me||!MONEY_COLS.has(col)||(DELETERS[col]||['owner','gm','manager']).includes(me.role);
+const delBtn=(col,id,label='حذف')=>{if(!canDel(col))return '';const on=armed===col+'/'+id;return `<button class="lnk del ${on?'armed':''}" data-del="${col}/${id}">${on?'حذف شود؟':label}</button>`};
 const myBranch=()=>me?.role==='branch'?(me.branch||me.name):CENTRAL;
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 
@@ -772,7 +776,7 @@ function scrPos(){
     ${open.length?`<ul class="list">${open.map(o=>`<li><div class="grow"><div class="t">${esc(o.kind)}${o.table?' · '+esc(o.table):''} <span class="small muted">${esc(o.time||'')}</span></div><div class="m">${esc(itemsTxt(o))}${o.note?' · '+esc(o.note):''}</div>
       <div class="row" style="justify-content:flex-start;gap:6px;margin-top:4px">${o.status==='آماده'?`<button class="btn" style="padding:4px 10px;font-size:.8rem" data-fstatus="${o.id}|تحویل‌شده">تحویل شد</button>`:''}
       <select class="inline" data-set="forders/${o.id}" data-field="pay" aria-label="روش پرداخت">${opts([['','پرداخت‌نشده'],...PAY_M.map(x=>[x,x]),['نسیه','نسیه']],o.paid||o.pay==='نسیه'?o.pay:'')}</select>${o.customer?`<span class="small muted">${esc(o.customer)}</span>`:''}</div></div>
-      <div style="display:grid;justify-items:end;gap:4px"><span class="num">${fmtN(itemsTotal(o))}</span>${fPill(o)}${o.paid?'<span class="pill p-ok">پرداخت شد</span>':''}${delBtn('forders',o.id,'لغو')}</div></li>`).join('')}</ul>`:empty('سفارش بازی نیست.')}</section>`;
+      <div style="display:grid;justify-items:end;gap:4px"><span class="num">${fmtN(itemsTotal(o))}</span>${fPill(o)}${o.paid?'<span class="pill p-ok">پرداخت شد</span>':''}${canDel('forders')?delBtn('forders',o.id,'لغو'):!o.paid&&fValid(o)?`<button class="lnk del ${armed==='fc/'+o.id?'armed':''}" data-fcancel="${o.id}">${armed==='fc/'+o.id?'لغو شود؟':'لغو'}</button>`:''}</div></li>`).join('')}</ul>`:empty('سفارش بازی نیست.')}</section>`;
 }
 function scrKitchen(){
   const q=state.forders.filter(o=>o.date===TODAY&&(o.status==='ثبت‌شده'||o.status==='در حال آماده‌سازی')).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
@@ -2593,6 +2597,7 @@ V.addEventListener('click',async e=>{
   if(d.contentst){ui.contentSt=d.contentst;render();return}
   if(d.day!==undefined){ui.day=d.day==='0'?TODAY:addDays(ui.day||TODAY,+d.day);render();return}
   if(d.stafff){ui.staffF=d.stafff;render();return}
+  if(d.fcancel){if(armed!=='fc/'+d.fcancel){armed='fc/'+d.fcancel;render();return}armed=null;await write(()=>D('forders/'+d.fcancel).update({status:'لغو',updatedAt:Date.now()}),'سفارش لغو شد');return}
   if(d.del){if(armed!==d.del){armed=d.del;render();return}armed=null;await write(()=>D(d.del).delete(),'حذف شد');return}
   if(d.confirm){await write(()=>D('payments/'+d.confirm).update({confirmed:true,confirmedBy:me.id,updatedAt:Date.now()}),'پرداخت تأیید شد');return}
   if(d.convert){const i=state.ideas.find(x=>x.id===d.convert);if(!i)return;await write(async()=>{await C('tasks').add({title:i.text.slice(0,140),from:me.id,to:me.id,due:addDays(TODAY,7),repeat:'none',category:'سایر',done:false,note:'از ایده‌ها',createdAt:Date.now()});await D('ideas/'+i.id).update({converted:true})},'به کارهای خودت اضافه شد');return}
