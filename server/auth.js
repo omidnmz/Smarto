@@ -3,6 +3,7 @@ import { newId, sha256, randomCode, randomToken, normalizePhone, hashPassword, c
 import { sendLoginCode } from './sms.js';
 import { isAdmin } from './access.js';
 import { linkInvites } from './store.js';
+import { signupWithInvite } from './invites.js';
 
 const COOKIE = 'smarto_session';
 const SESSION_DAYS = 60;
@@ -28,7 +29,10 @@ async function signIn(reply, u) {
   await q('update users set last_login=$2 where id=$1', [u.id, Date.now()]);
   const tok = randomToken();
   await q('insert into sessions(token_hash,user_id,expires_at) values($1,$2,$3)', [sha256(tok + pepper()), u.id, Date.now() + SESSION_DAYS * 864e5]);
-  await linkInvites(u);
+  // Being added to a team by phone links the account on its own only once the account has
+  // proven that phone with a login code. Otherwise the owner's invite code does it.
+  const v = await q('select phone_verified from users where id=$1', [u.id]);
+  if (v.rows[0]?.phone_verified) await linkInvites(u);
   reply.setCookie(COOKIE, tok, {
     path: '/', httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: SESSION_DAYS * 86400,
   });
@@ -93,14 +97,19 @@ export function authRoutes(app) {
     if (u?.blocked) return reply.code(403).send({ error: 'blocked' });
     if (!u) {
       u = { id: newId(), phone };
-      await q('insert into users(id,phone,created_at) values($1,$2,$3)', [u.id, phone, Date.now()]);
+      await q('insert into users(id,phone,created_at,phone_verified) values($1,$2,$3,true)', [u.id, phone, Date.now()]);
+    } else {
+      await q('update users set phone_verified=true where id=$1', [u.id]);
     }
     return signIn(reply, u);
   });
 
-  // Phone and password. Signing up creates the account, or sets the first password of an account
-  // that never had one. The admin phone never signs up this way: it logs in with a code first and
-  // sets its password from «حساب من».
+  // Phone and password. Signing up only creates a new account, never claims an existing one
+  // (an account made by login code has no password, and must not be taken over by setting one).
+  // The phone is not proven here, so a new account needs an invite code: a signup code from the
+  // platform admin, or a staff code from the owner of the business the person works in.
+  // The admin phone never signs up this way: it logs in with a code first and sets its password
+  // from «حساب من».
   app.post('/api/auth/signup', perPhone(10), async (req, reply) => {
     const phone = normalizePhone(req.body?.phone);
     const pw = cleanPassword(req.body?.password);
@@ -108,15 +117,25 @@ export function authRoutes(app) {
     if (!ipAllowed(req.ip)) return reply.code(429).send({ error: 'too_many' });
     if (pw.length < MIN_PASSWORD || pw.length > 100) return reply.code(400).send({ error: 'weak_password' });
     if (isAdmin({ phone })) return reply.code(403).send({ error: 'admin_use_code' });
-    let u = (await q('select id, phone, blocked, password_hash from users where phone=$1', [phone])).rows[0];
-    if (u?.blocked) return reply.code(403).send({ error: 'blocked' });
-    if (u?.password_hash) return reply.code(409).send({ error: 'exists' });
-    if (!u) {
-      u = { id: newId(), phone };
-      await q('insert into users(id,phone,created_at,password_hash) values($1,$2,$3,$4)', [u.id, phone, Date.now(), hashPassword(pw)]);
-    } else {
-      const r = await q('update users set password_hash=$2, failed_logins=0 where id=$1 and password_hash is null returning 1', [u.id, hashPassword(pw)]);
-      if (!r.rows[0]) return reply.code(409).send({ error: 'exists' });
+    const ex = (await q('select blocked from users where phone=$1', [phone])).rows[0];
+    if (ex?.blocked) return reply.code(403).send({ error: 'blocked' });
+    if (ex) return reply.code(409).send({ error: 'exists' });
+    if (!String(req.body?.code || '').trim()) return reply.code(400).send({ error: 'invite_required' });
+    let u;
+    try {
+      u = await signupWithInvite(req.body.code, async (c, inviteId) => {
+        const id = newId();
+        const r = await c.query(
+          `insert into users(id,phone,created_at,password_hash,phone_verified,invite_id) values($1,$2,$3,$4,false,$5)
+           on conflict(phone) do nothing returning id`,
+          [id, phone, Date.now(), hashPassword(pw), inviteId],
+        );
+        if (!r.rows[0]) throw Object.assign(new Error('exists'), { exists: true });
+        return { id, phone };
+      });
+    } catch (e) {
+      if (e.exists) return reply.code(409).send({ error: 'exists' });
+      throw e;
     }
     return signIn(reply, u);
   });
