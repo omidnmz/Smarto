@@ -7,6 +7,7 @@ import { filterRows, checkRecord } from './policy.js';
 import { touch, track } from './metrics.js';
 import * as sales from './sales.js';
 import * as appts from './appts.js';
+import { cleanRecord } from './validate.js';
 import * as cashup from './cashup.js';
 import * as approvals from './approvals.js';
 
@@ -17,11 +18,13 @@ const announce = (parent) => bus.emit('change', parent);
 
 const MAX_DOC = 64 * 1024;
 const now = () => Date.now();
-const asObject = (d) => {
+const asObject = (d, p) => {
   if (!d || typeof d !== 'object' || Array.isArray(d)) throw new AccessError(400, 'bad_data');
   if (JSON.stringify(d).length > MAX_DOC) throw new AccessError(413, 'too_large');
   // Keys starting with _ are added by the server when reading; never store them.
-  return Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith('_')));
+  const data = Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith('_')));
+  // Records in a business's collections have their amounts and dates checked (server/validate.js).
+  return p?.col ? cleanRecord(data) : data;
 };
 // Workspace-level side effects (cost control) run around writes to workspace collections.
 async function hooked(ctx, p, op, data, old = null) {
@@ -156,7 +159,7 @@ export async function add(ctx, path, data) {
 // Adds a doc and also gives back what was stored, for numbers the server handed out.
 export async function addDoc(ctx, path, data) {
   const p = parsePath(path, 'col');
-  data = await cleanPerson(p, await checkWrite(ctx, p, 'add', asObject(data)));
+  data = await cleanPerson(p, await checkWrite(ctx, p, 'add', asObject(data, p)));
   if (p.col) data = await checkRecord(await wsAccess(ctx, p.wsId), p, 'add', null, data);
   data = await hooked(ctx, p, 'add', data);
   const id = newId();
@@ -172,7 +175,7 @@ export async function addDoc(ctx, path, data) {
 
 export async function update(ctx, path, data, { replace = false } = {}) {
   const p = parsePath(path, 'doc');
-  data = await cleanPerson(p, await checkWrite(ctx, p, replace ? 'set' : 'update', asObject(data)));
+  data = await cleanPerson(p, await checkWrite(ctx, p, replace ? 'set' : 'update', asObject(data, p)));
   const old = p.col ? await stored(path) : null;
   if (p.col) data = await checkRecord(await wsAccess(ctx, p.wsId), p, replace ? 'set' : 'update', old, data);
   data = await hooked(ctx, p, replace ? 'set' : 'update', data, old);
@@ -282,3 +285,60 @@ export async function canHear(ctx, parent) {
 }
 
 export { pool };
+
+// A new business with its first records (owner, team, menu or products, a first task), made in
+// one transaction: either all of it is stored or none of it, so a dropped connection never leaves
+// a half-made panel behind.
+const SETUP_COLS = new Set(['people', 'products', 'menu', 'services', 'tasks']);
+const MAX_SETUP_DOCS = 300;
+export async function createBusiness(ctx, body) {
+  const wp = parsePath('workspaces', 'col');
+  const ws = await checkWrite(ctx, wp, 'add', asObject(body?.ws));
+  const list = Array.isArray(body?.docs) ? body.docs : [];
+  if (list.length > MAX_SETUP_DOCS) throw new AccessError(400, 'bad_data');
+  const id = newId();
+  const docs = [];
+  for (const d of list) {
+    const col = String(d?.col || '');
+    if (!SETUP_COLS.has(col)) throw new AccessError(400, 'bad_path');
+    const p = parsePath(`workspaces/${id}/${col}`, 'col');
+    let data = asObject(d.data, p);
+    if (col === 'people') {
+      // Only the owner's own record is tied to an account here: the owner of the new panel.
+      const { uid, ...rest } = data;
+      data = rest.role === 'owner' && ws.ownerUid && uid === ws.ownerUid ? { ...rest, uid } : rest;
+      if (rest.role === 'owner' && docs.some((x) => x.col === 'people' && x.data.role === 'owner')) throw new AccessError(400, 'bad_data');
+      data = await cleanPerson(p, data);
+    }
+    docs.push({ col, id: newId(), data: { ...data, createdAt: now() } });
+  }
+  // A record can point at another one of the same request by its place in the list ("$0" is the
+  // first), e.g. the first task is from and for the owner, whose id is made here.
+  for (const d of docs) {
+    for (const k of ['from', 'to']) {
+      const m = typeof d.data[k] === 'string' && /^\$(\d+)$/.exec(d.data[k]);
+      if (m) d.data[k] = docs[Number(m[1])]?.id || '';
+    }
+  }
+  const c = await pool.connect();
+  try {
+    await c.query('begin');
+    const t = now();
+    await c.query('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`workspaces/${id}`, 'workspaces', id, ws, t]);
+    for (const d of docs) {
+      const parent = `workspaces/${id}/${d.col}`;
+      await c.query('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`${parent}/${d.id}`, parent, d.id, d.data, t]);
+    }
+    await c.query('commit');
+  } catch (e) {
+    await c.query('rollback').catch(() => {});
+    throw e;
+  } finally {
+    c.release();
+  }
+  announce('workspaces');
+  new Set(docs.map((d) => `workspaces/${id}/${d.col}`)).forEach(announce);
+  await logAdmin(ctx, 'add', `workspaces/${id}`, ws);
+  if (ctx.user && !isAdmin(ctx.user)) await track('ws_created', { uid: ctx.user.id, ws: id, props: { type: ws.type || '' } });
+  return { id, ws, ids: docs.map((d) => d.id) };
+}
