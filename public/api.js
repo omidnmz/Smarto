@@ -4,9 +4,14 @@
   const subs = new Map(); // collection path -> { listeners:Set, timer }
   const H = { 'Content-Type': 'application/json', 'X-Smarto': '1' };
 
-  async function call(method, url, body) {
-    const res = await fetch(url, { method, headers: H, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined });
+  async function call(method, url, body, pow) {
+    const headers = pow ? { ...H, 'X-Pow': pow } : H;
+    const res = await fetch(url, { method, headers, credentials: 'same-origin', body: body ? JSON.stringify(body) : undefined });
     const data = await res.json().catch(() => ({}));
+    // Some requests need a small puzzle solved first (server/pow.js); solve it and send again.
+    if (res.status === 428 && data.error === 'pow_required' && !pow && window.smartoPow) {
+      return call(method, url, body, await window.smartoPow(data.challenge, data.bits));
+    }
     if (!res.ok) {
       const e = new Error(data.error || 'error');
       e.code = res.status === 403 ? 'permission_denied' : res.status === 401 ? 'login_required' : data.error || 'error';

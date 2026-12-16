@@ -3,6 +3,7 @@ import { newId, sha256, randomCode, randomToken, normalizePhone, hashPassword, c
 import { sendLoginCode } from './sms.js';
 import { isAdmin } from './access.js';
 import { linkInvites } from './store.js';
+import { needPow } from './pow.js';
 
 const COOKIE = 'smarto_session';
 const SESSION_DAYS = 60;
@@ -56,7 +57,7 @@ export function authRoutes(app) {
     return h.length <= (Number(process.env.LOGIN_IP_LIMIT) || 30);
   };
 
-  app.post('/api/auth/request', perPhone(5), async (req, reply) => {
+  app.post('/api/auth/request', { ...perPhone(5), ...needPow }, async (req, reply) => {
     const phone = normalizePhone(req.body?.phone);
     if (!phone) return reply.code(400).send({ error: 'bad_phone' });
     if (!ipAllowed(req.ip)) return reply.code(429).send({ error: 'too_many' });
@@ -101,7 +102,7 @@ export function authRoutes(app) {
   // Phone and password. Signing up creates the account, or sets the first password of an account
   // that never had one. The admin phone never signs up this way: it logs in with a code first and
   // sets its password from «حساب من».
-  app.post('/api/auth/signup', perPhone(10), async (req, reply) => {
+  app.post('/api/auth/signup', { ...perPhone(10), ...needPow }, async (req, reply) => {
     const phone = normalizePhone(req.body?.phone);
     const pw = cleanPassword(req.body?.password);
     if (!phone) return reply.code(400).send({ error: 'bad_phone' });

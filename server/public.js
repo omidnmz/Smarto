@@ -1,3 +1,4 @@
+import { needPow } from './pow.js';
 import { q } from './db.js';
 import { AccessError } from './access.js';
 import { isPaid } from './costs.js';
@@ -113,7 +114,7 @@ function writable(ws) {
 }
 
 export function publicRoutes(app) {
-  const limited = { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } } };
+  const limited = { config: { rateLimit: { max: 10, timeWindow: '10 minutes' } }, ...needPow };
 
   app.get('/api/public/:key', async (req) => {
     const { id, ws } = await findWs(String(req.params.key), req.headers.host);
