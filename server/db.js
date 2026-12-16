@@ -50,6 +50,22 @@ create index if not exists docs_parent_idx on docs(parent);
 create index if not exists docs_people_uid_idx on docs((data->>'uid')) where parent like 'workspaces/%/people';
 create index if not exists docs_people_phone_idx on docs((data->>'phone')) where parent like 'workspaces/%/people';
 create unique index if not exists docs_page_slug_idx on docs((data->'page'->>'slug')) where parent='workspaces' and data->'page'->>'slug' is not null;
+-- Every deleted doc leaves a tombstone for a while, so open pages that only fetch what changed
+-- since their last look also learn what was deleted (by anyone, including sample reloads).
+create table if not exists tombstones (
+  parent text not null,
+  id text not null,
+  at bigint not null
+);
+create index if not exists tombstones_parent_at_idx on tombstones(parent, at);
+create index if not exists docs_parent_updated_idx on docs(parent, updated_at);
+create or replace function docs_tombstone() returns trigger language plpgsql as $$
+begin
+  insert into tombstones(parent, id, at) values (old.parent, old.id, (extract(epoch from clock_timestamp()) * 1000)::bigint);
+  return old;
+end $$;
+drop trigger if exists docs_tombstone_trg on docs;
+create trigger docs_tombstone_trg after delete on docs for each row execute function docs_tombstone();
 create unique index if not exists docs_page_domain_idx on docs((data->'page'->>'domain')) where parent='workspaces' and data->'page'->>'domain' is not null;
 `;
 

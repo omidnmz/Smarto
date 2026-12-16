@@ -1,8 +1,10 @@
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
+import compress from '@fastify/compress';
 import fstatic from '@fastify/static';
 import { migrate } from './db.js';
 import { seedSamples } from './seed.js';
@@ -17,6 +19,12 @@ const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const app = Fastify({ logger: { level: process.env.LOG_LEVEL || 'info' }, bodyLimit: 256 * 1024, trustProxy: true });
 
 await app.register(cookie);
+// Collections and the panel script are large JSON and JS; gzip or brotli makes them several times smaller.
+await app.register(compress, {
+  global: true, threshold: 1024,
+  // Quality 4 is several times faster than the default 11 and nearly as small for JSON.
+  brotliOptions: { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 } },
+});
 await app.register(rateLimit, { global: true, max: 600, timeWindow: '1 minute' });
 await app.register(fstatic, { root: path.join(root, 'public'), index: 'index.html' });
 await app.register(fstatic, {
@@ -65,7 +73,11 @@ app.addHook('onRequest', async (req, reply) => {
 });
 const ctxOf = (req) => ({ user: req.user });
 
-app.get('/api/col', async (req) => ({ docs: await store.list(ctxOf(req), String(req.query.path || '')) }));
+app.get('/api/col', async (req) => {
+  const path = String(req.query.path || '');
+  if (req.query.since !== undefined) return store.listSince(ctxOf(req), path, req.query.since);
+  return { docs: await store.list(ctxOf(req), path) };
+});
 app.post('/api/col', async (req) => ({ id: await store.add(ctxOf(req), String(req.body?.path || ''), req.body?.data) }));
 app.patch('/api/doc', async (req) => { await store.update(ctxOf(req), String(req.body?.path || ''), req.body?.data); return { ok: true }; });
 app.put('/api/doc', async (req) => { await store.update(ctxOf(req), String(req.body?.path || ''), req.body?.data, { replace: true }); return { ok: true }; });
@@ -98,5 +110,7 @@ if (process.env.SEED_SAMPLES !== 'false') {
   const added = await seedSamples({ reset: true, log: app.log });
   if (added.length) app.log.info(`samples loaded: ${added.join(', ')}`);
 }
+await store.pruneTombstones();
+setInterval(() => store.pruneTombstones().catch((e) => app.log.error(e)), 6 * 3600000).unref();
 const port = Number(process.env.PORT || 3000);
 await app.listen({ port, host: '0.0.0.0' });

@@ -35,7 +35,38 @@ async function cleanPerson(p, data) {
   return data;
 }
 
-export async function list(ctx, path) {
+// Pages that already have a collection ask only for what changed after `since` (from the cursor
+// of their last read): changed docs, plus the ids deleted since. Tombstones are kept for
+// TOMBSTONE_DAYS; a page whose cursor is older reads the whole collection again.
+export const TOMBSTONE_DAYS = 14;
+const SLACK = 5000; // covers writes still in flight when the cursor was taken, and clock drift
+
+export async function listSince(ctx, path, since) {
+  const cursor = now() - SLACK;
+  const s = Number(since);
+  const p = parsePath(path, 'col');
+  if (!(s > 0) || s < now() - TOMBSTONE_DAYS * 864e5 || path === 'workspaces' || path === 'requests' || !p.col) {
+    return { docs: await list(ctx, path), cursor, full: true };
+  }
+  // Goes through list() so every read rule that applies to a full read applies here too.
+  const [docs, t] = await Promise.all([
+    list(ctx, path, s),
+    q('select distinct id from tombstones where parent=$1 and at>$2', [path, s]),
+  ]);
+  const changed = new Set(docs.map((x) => x.id));
+  return {
+    docs,
+    deleted: t.rows.map((x) => x.id).filter((id) => !changed.has(id)),
+    cursor,
+    full: false,
+  };
+}
+
+export async function pruneTombstones() {
+  await q('delete from tombstones where at < $1', [now() - TOMBSTONE_DAYS * 864e5]);
+}
+
+export async function list(ctx, path, since = 0) {
   const p = parsePath(path, 'col');
   await assertRead(ctx, p);
   let r;
@@ -57,7 +88,9 @@ export async function list(ctx, path) {
   } else if (path === 'requests' && !isAdmin(ctx.user)) {
     r = await q(`select id, data from docs where parent='requests' and data->>'uid'=$1`, [ctx.user.id]);
   } else {
-    r = await q('select id, data from docs where parent=$1', [path]);
+    r = since > 0
+      ? await q('select id, data from docs where parent=$1 and updated_at>$2', [path, since])
+      : await q('select id, data from docs where parent=$1', [path]);
   }
   return r.rows.map((x) => ({ id: x.id, data: x.data }));
 }
