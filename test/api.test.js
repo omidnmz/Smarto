@@ -1166,3 +1166,18 @@ test('staff pay is visible only to the owner, the GM and the person themselves',
   assert.equal(r['آرایشگر'].commission, undefined);
   assert.equal(r['آرایشگر'].pay, undefined);
 });
+
+test('deleting from the panel works even when the request says JSON without a body', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  await owner.login('09125550901');
+  const ws = `workspaces/${(await owner.add('workspaces', { name: 'حذف', type: 'cafe' })).body.id}`;
+  const t = await owner.add(`${ws}/tasks`, { title: 'x' });
+  const r = await fetch(`${BASE}/api/doc?path=${encodeURIComponent(`${ws}/tasks/${t.body.id}`)}`, {
+    method: 'DELETE', headers: { cookie: owner.cookie, 'x-smarto': '1', 'content-type': 'application/json' },
+  });
+  assert.equal(r.status, 200);
+  assert.equal((await owner.get(`${ws}/tasks`)).body.docs.length, 0);
+  // Broken JSON is still refused.
+  const bad = await fetch(`${BASE}/api/col`, { method: 'POST', headers: { cookie: owner.cookie, 'x-smarto': '1', 'content-type': 'application/json' }, body: '{nope' });
+  assert.equal(bad.status, 400);
+});
