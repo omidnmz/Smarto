@@ -6,6 +6,7 @@ import * as totp from './totp.js';
 import { linkInvites } from './store.js';
 import { signupWithInvite } from './invites.js';
 import { needPow } from './pow.js';
+import { track } from './metrics.js';
 
 const COOKIE = 'smarto_session';
 const SESSION_DAYS = 60;
@@ -39,6 +40,7 @@ async function signIn(reply, u) {
   // proven that phone with a login code. Otherwise the owner's invite code does it.
   const v = await q('select phone_verified from users where id=$1', [u.id]);
   if (v.rows[0]?.phone_verified) await linkInvites(u);
+  await track('login', { uid: u.id });
   reply.setCookie(COOKIE, tok, {
     path: '/', httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: SESSION_DAYS * 86400,
   });
@@ -104,6 +106,7 @@ export function authRoutes(app) {
     if (!u) {
       u = { id: newId(), phone };
       await q('insert into users(id,phone,created_at,phone_verified) values($1,$2,$3,true)', [u.id, phone, Date.now()]);
+      await track('signup', { uid: u.id, props: { method: 'code' } });
     } else {
       await q('update users set phone_verified=true where id=$1', [u.id]);
     }
@@ -143,6 +146,7 @@ export function authRoutes(app) {
       if (e.exists) return reply.code(409).send({ error: 'exists' });
       throw e;
     }
+    await track('signup', { uid: u.id, props: { method: 'password' } });
     return signIn(reply, u);
   });
 

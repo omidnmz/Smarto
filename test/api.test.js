@@ -19,7 +19,7 @@ before(async () => {
   if (!DB) return;
   const c = new pg.Client({ connectionString: DB });
   await c.connect();
-  await c.query('drop table if exists sessions, otps, invites, users, docs cascade');
+  await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity cascade');
   await c.end();
   srv = spawn(process.execPath, ['server/index.js'], {
     env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', LOGIN_IP_LIMIT: '1000', POW_BITS: '8' },
@@ -581,6 +581,40 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   await owner.add(`${ws}/people`, { name: 'کارمند', role: 'cashier', phone: '09121212122' });
   assert.equal((await staff.add('workspaces', { name: 'پنل خودم', type: 'retail' })).status, 200);
   assert.ok(s.id);
+});
+
+test('pilot numbers count sign-ups, first records and weekly use', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const admin = await adminClient();
+  const owner = new Client();
+  const staff = new Client();
+  await owner.login('09125656560');
+  await staff.login('09125656561');
+  const before = (await admin.call('GET', '/api/admin/metrics')).body;
+  const ws = (await owner.add('workspaces', { name: 'کافه سنجش', type: 'cafe' })).body.id;
+  await owner.add(`workspaces/${ws}/people`, { name: 'کارمند', role: 'cashier', phone: '09125656561' });
+  // Only the owner set things up so far: the panel has no real use yet.
+  let m = (await admin.call('GET', '/api/admin/metrics')).body;
+  let b = m.businesses.find((x) => x.id === ws);
+  assert.equal(b.used, false);
+  assert.equal(m.funnel.madeBusiness, before.funnel.madeBusiness + 1);
+  assert.equal(m.funnel.firstRecord, before.funnel.firstRecord);
+
+  // The staff member signs in again (to be linked) and records an order.
+  await staff.login('09125656561');
+  assert.equal((await staff.add(`workspaces/${ws}/orders`, { items: [], total: 0 })).status, 200);
+  m = (await admin.call('GET', '/api/admin/metrics')).body;
+  b = m.businesses.find((x) => x.id === ws);
+  assert.equal(b.used, true);
+  assert.equal(b.days7, 1);
+  assert.equal(b.people28, 2);
+  assert.equal(b.writes28, 2);
+  assert.equal(m.funnel.firstRecord, before.funnel.firstRecord + 1);
+  assert.equal(m.weeks.length, 8);
+  assert.ok(m.weeks[0].businesses >= 1);
+  assert.ok(m.staff.joined >= 1 && m.staff.activeWeek >= 1);
+  // Samples are not counted, and only the admin can see this.
+  assert.ok(!m.businesses.some((x) => x.name === '' && x.type === ''));
+  assert.equal((await owner.call('GET', '/api/admin/metrics')).status, 403);
 });
 
 test('the admin can turn on a code from an authenticator app, and admin actions are logged', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {

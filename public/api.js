@@ -100,6 +100,7 @@
     },
     admin: {
       overview: () => call('GET', '/api/admin/overview'),
+      metrics: (days) => call('GET', '/api/admin/metrics?days=' + (Number(days) || 30)),
       block: (id, blocked) => call('POST', '/api/admin/user', { id, blocked }),
       resetPassword: (id) => call('POST', '/api/admin/password', { id }),
       invites: () => call('GET', '/api/admin/invites'),

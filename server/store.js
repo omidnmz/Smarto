@@ -4,6 +4,7 @@ import { newId, normalizePhone } from './ids.js';
 import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, AccessError, adminLog } from './access.js';
 import * as costs from './costs.js';
 import { filterRows, checkRecord } from './policy.js';
+import { touch, track } from './metrics.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
 export const bus = new EventEmitter();
@@ -119,6 +120,8 @@ export async function add(ctx, path, data) {
   announce(path);
   if (p.col) (await costs.afterAdd(p, data)).forEach(announce);
   await logAdmin(ctx, 'add', `${path}/${id}`, data);
+  if (p.top === 'workspaces' && p.segs.length === 1 && ctx.user && !isAdmin(ctx.user)) await track('ws_created', { uid: ctx.user.id, ws: id, props: { type: data.type || '' } });
+  else await touch(ctx, p, 'add');
   return id;
 }
 
@@ -145,6 +148,7 @@ export async function update(ctx, path, data, { replace = false } = {}) {
   announce(parent);
   if (p.col) (await costs.afterUpdate(p, data, await wsAccess(ctx, p.wsId))).forEach(announce);
   await logAdmin(ctx, replace ? 'set' : 'update', path, data);
+  await touch(ctx, p, 'update');
 }
 
 export async function remove(ctx, path) {
@@ -167,6 +171,7 @@ export async function remove(ctx, path) {
   if (r.rows[0]) await log(ctx, p, 'delete', p.segs[3], r.rows[0].data, null);
   announce(parent);
   if (p.col && r.rows[0]) (await costs.afterRemove(p, r.rows[0].data)).forEach(announce);
+  await touch(ctx, p, 'delete');
 }
 
 // The history of a business, newest first, for its owner and GM.
