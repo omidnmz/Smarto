@@ -46,6 +46,9 @@ alter table users add column if not exists last_login bigint;
 alter table users add column if not exists password_hash text;
 alter table users add column if not exists failed_logins int not null default 0;
 alter table users add column if not exists locked_until bigint not null default 0;
+-- When the free month of the account's first own panel ends; a panel made again after deleting
+-- every own panel continues that free month instead of starting a new one.
+alter table users add column if not exists trial_until bigint;
 -- Whether the account proved it owns its phone (by a login code). Accounts made before this
 -- column existed count as proven only if they never had a password, since those came from a code.
 alter table users add column if not exists phone_verified boolean;
