@@ -1616,6 +1616,8 @@ function scrGProfit(){
 let adm=null, admBusy=false;
 let admInv=null, admInvBusy=false;
 async function loadAdmInv(){if(!amOwner||admInvBusy)return;admInvBusy=true;try{admInv=(await smarto.admin.invites()).invites}catch(e){toast('کدها خوانده نشدند')}admInvBusy=false;if(uiView==='admin'&&!ws)render()}
+let admLog=null, admLogBusy=false;
+async function loadAdmLog(){if(!amOwner||admLogBusy)return;admLogBusy=true;try{admLog=(await smarto.admin.log()).items}catch(e){toast('گزارش خوانده نشد');admLog=[]}admLogBusy=false;if(uiView==='admin'&&!ws)render()}
 async function loadAdmin(){if(!amOwner||admBusy)return;admBusy=true;try{adm=await smarto.admin.overview()}catch(e){toast('اطلاعات مدیریت خوانده نشد')}admBusy=false;if(uiView==='admin'&&!ws)render()}
 const tsDay=t=>t?iso(t):'';
 const ago=t=>t?rel(iso(t)):'هرگز';
@@ -1627,7 +1629,7 @@ function scrAdmin(){
   const week=Date.now()-7*864e5;
   const pending=needReqs.filter(r=>!['تأیید شد','رد شد'].includes(r.status)).length;
   const head=`<div class="row"><h2>مدیریت سامانه</h2><div class="row" style="gap:8px"><button class="chip" data-admreload="1">به‌روزرسانی</button><button class="lnk" data-landing="1">بازگشت</button></div></div>
-  <div class="seg" role="group">${[['home','خلاصه'],['users','کاربران'],['panels','پنل‌ها'],['codes','کد دعوت'],['reqs','درخواست‌ها'+(pending?' ('+fmtN(pending)+')':'')]].map(([k,l])=>`<button data-admtab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
+  <div class="seg" role="group">${[['home','خلاصه'],['users','کاربران'],['panels','پنل‌ها'],['codes','کد دعوت'],['reqs','درخواست‌ها'+(pending?' ('+fmtN(pending)+')':'')],['sec','امنیت']].map(([k,l])=>`<button data-admtab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
   const search=ph=>`<input id="admq" type="search" value="${esc(ui.admQ||'')}" placeholder="${ph}" style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--fg);width:100%" aria-label="جستجو">`;
   if(tab==='home'){
     const byType={};real.forEach(w=>{const k=w.typeLabel||TYPE_LABEL[w.type]||w.type;(byType[k]=byType[k]||{n:0,a:0}).n++;if(w.lastActive>week)byType[k].a++});
@@ -1669,6 +1671,21 @@ function scrAdmin(){
         <div class="m">ساخته ${jd(tsDay(x.createdAt))}${st==='open'?' · معتبر تا '+jd(tsDay(x.expiresAt)):''}${x.shared?' · '+fmtN(x.uses)+(x.maxUses?' از '+fmtN(x.maxUses):'')+' نفر ثبت‌نام کرده‌اند':''}</div>
         ${x.phones.length?`<div class="m">${x.phones.slice(0,30).map(ph=>'<span class="num">'+esc(ph)+'</span>').join(' · ')}${x.phones.length>30?' …':''}</div>`:''}</div>
         ${st==='open'?`<button class="lnk del ${armed==='rev/'+x.id?'armed':''}" data-admrevoke="${x.id}">${armed==='rev/'+x.id?'باطل شود؟':'باطل کردن'}</button>`:''}</li>`}).join('')}</ul>`:empty('هنوز کدی ساخته نشده است.')}</section>`;
+  }
+  if(tab==='sec'){
+    if(!admLog){loadAdmLog();return head+empty('در حال بارگذاری…')}
+    const st=ui.totpSetup;
+    const ACT={add:'افزودن',update:'تغییر',set:'تغییر',delete:'حذف',block_user:'مسدود کردن',unblock_user:'رفع مسدودی',temp_password:'رمز موقت',totp_login:'ورود دومرحله‌ای',totp_failed:'کد دومرحله‌ای اشتباه',totp_enabled:'روشن کردن ورود دومرحله‌ای',totp_disabled:'خاموش کردن ورود دومرحله‌ای'};
+    return head+`<section class="card"><h3>ورود دومرحله‌ای</h3>
+      ${adminTotp?`<p class="small muted" style="margin:0"><span class="pill p-ok">روشن</span> هر ورود به پنل مدیریت، علاوه بر رمز یا کد ورود، کد برنامه احراز هویت را هم می‌خواهد.</p>
+        <details class="add"><summary>خاموش کردن</summary><form class="f" data-form="totpoff" style="padding:0"><label class="full">کد ۶ رقمی فعلی<input id="to-code" name="code" inputmode="numeric" maxlength="7" dir="ltr" required></label><button class="btn full" style="background:var(--bad)">خاموش شود</button></form></details>`
+      :st?`<p class="small muted" style="margin:0">۱. در برنامه Google Authenticator یا Microsoft Authenticator «افزودن حساب › وارد کردن کلید» را بزن و این کلید را وارد کن (نوع: بر اساس زمان):</p>
+        <div class="m"><b class="num" dir="ltr" style="word-break:break-all;user-select:all">${esc(st.secret.replace(/(.{4})/g,'$1 ').trim())}</b> <button class="chip" data-copytotp="1">کپی کلید</button></div>
+        <p class="small muted" style="margin:0">روی گوشی، این لینک هم برنامه را مستقیم باز می‌کند: <a href="${esc(st.url)}">افزودن به برنامه</a></p>
+        <form class="f" data-form="totpon" style="padding:0"><label class="full">۲. کد ۶ رقمی‌ای که برنامه نشان می‌دهد<input id="ton-code" name="code" inputmode="numeric" maxlength="7" dir="ltr" required></label><button class="btn full">روشن کردن</button></form>`
+      :`<p class="small muted" style="margin:0"><span class="pill p-warn">خاموش</span> هر کس شماره و رمز تو را داشته باشد به همه کسب‌وکارها دسترسی دارد. با ورود دومرحله‌ای، کد برنامه احراز هویت گوشی‌ات هم لازم می‌شود.</p><button class="btn" data-totpsetup="1" style="justify-self:start">راه‌اندازی ورود دومرحله‌ای</button>`}</section>
+      <section class="card"><div class="row"><h3>گزارش کارهای مدیر سامانه</h3><span class="small muted">${fmtN(admLog.length)} مورد اخیر</span></div>
+      ${admLog.length?`<ul class="list">${admLog.map(x=>`<li><div class="grow"><div class="t">${esc(ACT[x.action]||x.action)} <span class="small muted num" dir="ltr">${esc(x.target)}</span></div>${x.detail&&Object.keys(x.detail).length?`<div class="m num" dir="ltr" style="text-align:right">${esc(JSON.stringify(x.detail).slice(0,160))}</div>`:''}<div class="m muted">${jd(tsDay(x.at))} · ${new Date(x.at).toLocaleTimeString('fa-IR',{hour:'2-digit',minute:'2-digit'})}${x.phone?' · <span class="num">'+esc(x.phone)+'</span>':''}</div></div></li>`).join('')}</ul>`:empty('هنوز کاری ثبت نشده است.')}</section>`;
   }
   if(tab==='panels'){
     const pf=ui.admPlan||'همه';
@@ -2573,12 +2590,14 @@ V.addEventListener('click',async e=>{
   if(d.admpw){if(armed!=='admpw/'+d.admpw){armed='admpw/'+d.admpw;render();return}armed=null;try{const r=await smarto.admin.resetPassword(d.admpw);ui.admTemp={id:d.admpw,pw:r.password};render()}catch(e){toast('رمز موقت ساخته نشد')}return}
   if(d.logout){try{await smarto.logout()}catch(e){}myUid=null;myPhone=null;amOwner=false;renderAcct();smarto.reconnect();subscribeAccountData();uiView='landing';render();toast('از حساب خارج شدی');return}
   if(d.admin){uiView='admin';adm=null;ui.admQ='';render();window.scrollTo({top:0});return}
-  if(d.admreload){adm=null;admInv=null;render();return}
+  if(d.admreload){adm=null;admInv=null;admLog=null;render();return}
   if(d.admshared){ui.admShared=d.admshared==='1';ui.admCode=null;render();return}
   if(d.staffinv){const p=state.people.find(x=>x.id===d.staffinv);if(!p)return;try{const r=await smarto.staffInvite(ws.id,p.id);ui.staffInv={pid:p.id,name:p.name,phone:p.phone,code:r.code,exp:r.expiresAt};render()}catch(e){toast(e.code==='already_joined'?'این عضو قبلاً وارد شده است':e.code==='no_phone'?'اول شماره موبایلش را ثبت کن':e.status===403?'فقط مالک یا مدیر کل می‌تواند دعوت بفرستد':'کد ساخته نشد')}return}
   if(d.copyinv){const t=staffInvText();try{await navigator.clipboard.writeText(t);toast('پیام دعوت کپی شد')}catch(e){toast('کپی نشد')}return}
   if(d.copyadmcode){const c=ui.admCode;const t=`کد دعوت اسمارتو: ${fmtInv(c.code)}\nدر ${location.origin} با شماره موبایلت ثبت‌نام کن و این کد را بزن. این کد ${c.shared?'':'یک‌بار مصرف است و '}تا ${jd(tsDay(c.exp))} معتبر است.`;try{await navigator.clipboard.writeText(t);toast('پیام کپی شد')}catch(e){toast('کپی نشد')}return}
   if(d.admrevoke){if(armed!=='rev/'+d.admrevoke){armed='rev/'+d.admrevoke;render();return}armed=null;try{await smarto.admin.revokeInvite(d.admrevoke);admInv=null;render()}catch(e){toast('باطل نشد')}return}
+  if(d.totpsetup){try{ui.totpSetup=await smarto.admin.totpSetup();render()}catch(e){toast('راه‌اندازی نشد')}return}
+  if(d.copytotp){try{await navigator.clipboard.writeText(ui.totpSetup.secret);toast('کلید کپی شد')}catch(e){toast('کپی نشد')}return}
   if(d.admtab){ui.admTab=d.admtab;ui.admQ='';armed=null;render();return}
   if(d.admplan){ui.admPlan=d.admplan;render();return}
   if(d.admblock){const u=adm&&adm.users.find(x=>x.id===d.admblock);if(!u)return;
@@ -2746,6 +2765,10 @@ V.addEventListener('submit',async e=>{
   if(f.dataset.form==='admcode'){const fd=new FormData(f), note=String(fd.get('note')||''), shared=ui.admShared!==false;
     try{const r=await smarto.admin.newInvite({note,shared,days:+toEn(String(fd.get('days')||'30'))||30,maxUses:+toEn(String(fd.get('maxUses')||''))||0});resetForm(f);ui.admCode={code:r.code,note,exp:r.expiresAt,shared};admInv=null;render()}catch(e){toast('کد ساخته نشد')}
     return}
+  if(f.dataset.form==='totpverify'||f.dataset.form==='totpon'||f.dataset.form==='totpoff'){const code=String(new FormData(f).get('code')||'');const k=f.dataset.form;
+    try{await (k==='totpverify'?smarto.admin.totpVerify(code):k==='totpon'?smarto.admin.totpEnable(code):smarto.admin.totpDisable(code));ui.totpSetup=null;admLog=null;await loadAccount();render();toast(k==='totpverify'?'خوش آمدی':k==='totpon'?'ورود دومرحله‌ای روشن شد':'ورود دومرحله‌ای خاموش شد')}
+    catch(err){toast(err.code==='wrong_code'?'کد اشتباه است؛ ساعت گوشی را هم چک کن':err.status===429?'چند دقیقه دیگر امتحان کن':'انجام نشد')}
+    return}
   if(f.dataset.form==='setpw'){const fd=new FormData(f), next=String(fd.get('next')||'');if(next!==String(fd.get('next2')||'')){toast('رمز جدید و تکرارش یکی نیستند');return}
     try{await smarto.setPassword(String(fd.get('current')||''),next);myHasPw=true;render();toast('رمز ذخیره شد')}
     catch(err){toast(err.code==='wrong_password'?'رمز فعلی اشتباه است':err.code==='weak_password'?'رمز باید دست‌کم ۶ حرف یا رقم باشد':'ذخیره نشد')}
@@ -2893,9 +2916,10 @@ function subscribeAccountData(){
   if(reqUnsub){reqUnsub();reqUnsub=null}needReqs=[];
   if(myUid)reqUnsub=db.collection('requests').onSnapshot(snap=>{needReqs=snap.docs.map(d=>({id:d.id,...d.data()}));if(!ws&&!(document.activeElement&&document.activeElement.closest&&document.activeElement.closest('form[data-form=plan]')))render()},()=>{});
 }
+let adminLocked=false, adminTotp=false;
 async function loadAccount(){
   let u={id:null};try{u=await smarto.me()}catch(e){}
-  myUid=u.id||null;myPhone=u.phone||null;myHasPw=!!u.hasPassword;amOwner=!!u.isAdmin;renderAcct();
+  myUid=u.id||null;myPhone=u.phone||null;myHasPw=!!u.hasPassword;amOwner=!!u.isAdmin;adminLocked=!!u.adminLocked;adminTotp=!!u.adminTotp;renderAcct();
 }
 function renderAcct(){const b=document.getElementById('acct');b.hidden=false;b.textContent=myUid?'حساب من':'ورود'}
 render();
@@ -2956,6 +2980,8 @@ function scrAccount(){
     ${myHasPw?'<p class="small muted" style="margin:0">با تغییر رمز، حسابت روی دستگاه‌های دیگر خارج می‌شود.</p>':''}</section>
   <section class="card"><h3>پیوستن به تیم یک کسب‌وکار</h3><p class="small muted" style="margin:0">کد دعوتی را که صاحب کسب‌وکار برایت فرستاده وارد کن. کد فقط برای همان شماره‌ای کار می‌کند که در تیم ثبت شده است.</p>
     <form class="f" data-form="joinws" style="padding:0"><label class="full">کد دعوت<input id="jw-code" name="code" inputmode="numeric" autocomplete="off" placeholder="12345-67890" dir="ltr" required></label><button class="btn full">پیوستن</button></form></section>
+  ${adminLocked?`<section class="card"><h3>ورود دومرحله‌ای مدیر سامانه</h3><p class="small muted" style="margin:0">برای باز شدن پنل مدیریت، کد ۶ رقمی برنامه احراز هویت (مثل Google Authenticator) را بزن. تا ۱۲ ساعت دوباره نمی‌پرسد.</p>
+    <form class="f" data-form="totpverify" style="padding:0"><label class="full">کد ۶ رقمی<input id="tv-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" dir="ltr" required></label><button class="btn full">تأیید</button></form></section>`:''}
   ${amOwner?'<button class="btn" data-admin="1" style="justify-self:start">پنل مدیریت سامانه</button>':''}
   <button class="btn" data-logout="1" style="justify-self:start;background:var(--bad)">خروج از حساب</button>`;
 }

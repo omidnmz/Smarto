@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { q, pool } from './db.js';
 import { newId, normalizePhone } from './ids.js';
-import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, AccessError } from './access.js';
+import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, AccessError, adminLog } from './access.js';
 import * as costs from './costs.js';
 import { filterRows, checkRecord } from './policy.js';
 
@@ -49,6 +49,18 @@ async function log(ctx, p, op, id, before, after) {
   );
 }
 const storedDoc = async (path) => (await q('select data from docs where path=$1', [path])).rows[0]?.data || null;
+// The platform admin's changes to businesses it does not own, and to platform data, go in the admin log.
+async function logAdmin(ctx, op, path, data) {
+  if (!isAdmin(ctx.user)) return;
+  const p = parsePath(path, path.split('/').length % 2 ? 'col' : 'doc');
+  if (p.wsId) {
+    const a = await wsAccess(ctx, p.wsId);
+    if (a.ws?.ownerUid === ctx.user.id) return;
+  }
+  const keys = data && typeof data === 'object' ? Object.keys(data).slice(0, 20) : [];
+  const detail = p.segs.length === 2 && p.top === 'workspaces' && data ? Object.fromEntries(keys.filter((k) => ['plan', 'paidUntil', 'smsQuota', 'deletedAt', 'ownerUid', 'page'].includes(k)).map((k) => [k, data[k]])) : { fields: keys };
+  await adminLog(ctx.user, op, path, detail);
+}
 
 export async function list(ctx, path) {
   const p = parsePath(path, 'col');
@@ -106,6 +118,7 @@ export async function add(ctx, path, data) {
   await log(ctx, p, 'add', id, null, data);
   announce(path);
   if (p.col) (await costs.afterAdd(p, data)).forEach(announce);
+  await logAdmin(ctx, 'add', `${path}/${id}`, data);
   return id;
 }
 
@@ -131,6 +144,7 @@ export async function update(ctx, path, data, { replace = false } = {}) {
   await log(ctx, p, before ? (replace ? 'set' : 'update') : 'add', id, before, w.rows[0]?.data || data);
   announce(parent);
   if (p.col) (await costs.afterUpdate(p, data, await wsAccess(ctx, p.wsId))).forEach(announce);
+  await logAdmin(ctx, replace ? 'set' : 'update', path, data);
 }
 
 export async function remove(ctx, path) {
@@ -138,6 +152,7 @@ export async function remove(ctx, path) {
   if (p.segs.length === 2 && p.top === 'workspaces') {
     const a = await wsAccess(ctx, p.wsId);
     if (!a.owner) throw new AccessError(403, 'permission_denied');
+    await logAdmin(ctx, 'delete', path, { name: a.ws?.name });
     // Kept, hidden and read-only: only the platform admin can see it and bring it back.
     await q(`update docs set data = data || $2::jsonb, updated_at=$3 where path=$1`,
       [path, JSON.stringify({ deletedAt: now(), deletedBy: ctx.user.id }), now()]);
@@ -146,6 +161,7 @@ export async function remove(ctx, path) {
   }
   await checkWrite(ctx, p, 'delete', null);
   if (p.col) await checkRecord(await wsAccess(ctx, p.wsId), p, 'delete', await stored(path), null);
+  await logAdmin(ctx, 'delete', path, null);
   const parent = p.segs.slice(0, -1).join('/');
   const r = await q('delete from docs where path=$1 returning data', [path]);
   if (r.rows[0]) await log(ctx, p, 'delete', p.segs[3], r.rows[0].data, null);

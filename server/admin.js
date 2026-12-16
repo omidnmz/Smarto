@@ -1,12 +1,12 @@
 import { q } from './db.js';
-import { isAdmin, AccessError } from './access.js';
+import { isAdmin, isAdminPhone, adminLog, AccessError } from './access.js';
 import { paidUntil } from './subscription.js';
 import { hashPassword, tempPassword } from './ids.js';
 
 // The platform admin's own panel: every account and every business, with plans and blocking.
 const need = (req) => {
   if (!req.user) throw new AccessError(401, 'login_required');
-  if (!isAdmin(req.user)) throw new AccessError(403, 'permission_denied');
+  if (!isAdmin(req.user)) throw new AccessError(isAdminPhone(req.user.phone) ? 401 : 403, isAdminPhone(req.user.phone) ? 'totp_required' : 'permission_denied');
 };
 
 export function adminRoutes(app) {
@@ -39,6 +39,14 @@ export function adminRoutes(app) {
     };
   });
 
+  app.get('/api/admin/log', async (req) => {
+    need(req);
+    const r = await q(
+      `select l.id, l.at, l.action, l.target, l.detail, u.phone from admin_log l left join users u on u.id=l.uid order by l.id desc limit 300`,
+    );
+    return { items: r.rows.map((x) => ({ id: Number(x.id), at: Number(x.at), action: x.action, target: x.target, detail: x.detail, phone: x.phone || '' })) };
+  });
+
   // Blocking signs the account out everywhere and stops it from logging in again.
   app.post('/api/admin/user', async (req) => {
     need(req);
@@ -49,6 +57,7 @@ export function adminRoutes(app) {
     if (isAdmin(u)) throw new AccessError(400, 'cannot_block_admin');
     await q('update users set blocked=$2 where id=$1', [id, blocked]);
     if (blocked) await q('delete from sessions where user_id=$1', [id]);
+    await adminLog(req.user, blocked ? 'block_user' : 'unblock_user', u.phone);
     return { ok: true };
   });
 
@@ -62,6 +71,7 @@ export function adminRoutes(app) {
     const password = tempPassword();
     await q('update users set password_hash=$2, failed_logins=0, locked_until=0 where id=$1', [u.id, hashPassword(password)]);
     await q('delete from sessions where user_id=$1', [u.id]);
+    await adminLog(req.user, 'temp_password', u.phone);
     return { password };
   });
 }

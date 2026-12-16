@@ -1,7 +1,8 @@
 import { q } from './db.js';
 import { newId, sha256, randomCode, randomToken, normalizePhone, hashPassword, checkPassword, cleanPassword } from './ids.js';
 import { sendLoginCode } from './sms.js';
-import { isAdmin } from './access.js';
+import { isAdmin, isAdminPhone, adminLog, AccessError } from './access.js';
+import * as totp from './totp.js';
 import { linkInvites } from './store.js';
 import { signupWithInvite } from './invites.js';
 import { needPow } from './pow.js';
@@ -20,10 +21,14 @@ export async function currentUser(req) {
   const tok = req.cookies?.[COOKIE];
   if (!tok) return null;
   const r = await q(
-    `select u.id, u.phone from sessions s join users u on u.id=s.user_id where s.token_hash=$1 and s.expires_at>$2 and not u.blocked`,
+    `select u.id, u.phone, u.totp_secret is not null as totp, s.admin_ok_until, s.token_hash
+     from sessions s join users u on u.id=s.user_id where s.token_hash=$1 and s.expires_at>$2 and not u.blocked`,
     [sha256(tok + pepper()), Date.now()],
   );
-  return r.rows[0] || null;
+  const u = r.rows[0];
+  if (!u) return null;
+  const adminOk = !isAdminPhone(u.phone) || !u.totp || Number(u.admin_ok_until) > Date.now();
+  return { id: u.id, phone: u.phone, adminOk, totp: u.totp, session: u.token_hash };
 }
 
 async function signIn(reply, u) {
@@ -37,7 +42,7 @@ async function signIn(reply, u) {
   reply.setCookie(COOKIE, tok, {
     path: '/', httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: SESSION_DAYS * 86400,
   });
-  return { id: u.id, phone: u.phone, isAdmin: isAdmin(u) };
+  return { id: u.id, phone: u.phone, isAdmin: isAdmin(u) && !(await q('select 1 from users where id=$1 and totp_secret is not null', [u.id])).rows[0] };
 }
 
 export function authRoutes(app) {
@@ -184,6 +189,60 @@ export function authRoutes(app) {
     const u = req.user;
     if (!u) return { id: null };
     const r = await q('select password_hash is not null as has from users where id=$1', [u.id]);
-    return { id: u.id, phone: u.phone, isAdmin: isAdmin(u), hasPassword: !!r.rows[0]?.has };
+    return {
+      id: u.id, phone: u.phone, isAdmin: isAdmin(u), hasPassword: !!r.rows[0]?.has,
+      // The admin phone signed in, but still has to type the code from its authenticator app.
+      adminLocked: isAdminPhone(u.phone) && !u.adminOk, adminTotp: isAdminPhone(u.phone) ? !!u.totp : undefined,
+    };
+  });
+
+  // Two-step login for the platform admin.
+  const ADMIN_HOURS = 12;
+  const elevate = (req) => q('update sessions set admin_ok_until=$2 where token_hash=$1', [req.user.session, Date.now() + ADMIN_HOURS * 3600000]);
+  const needAdminPhone = (req) => {
+    if (!req.user) throw new AccessError(401, 'login_required');
+    if (!isAdminPhone(req.user.phone)) throw new AccessError(403, 'permission_denied');
+  };
+  const codeLimit = { config: { rateLimit: { max: 10, timeWindow: '10 minutes', keyGenerator: (req) => 'totp:' + (req.user?.id || req.ip) } } };
+
+  app.post('/api/admin/totp/verify', codeLimit, async (req, reply) => {
+    needAdminPhone(req);
+    const u = (await q('select totp_secret from users where id=$1', [req.user.id])).rows[0];
+    if (!u?.totp_secret) return { ok: true };
+    if (!totp.check(u.totp_secret, req.body?.code)) {
+      await adminLog(req.user, 'totp_failed');
+      return reply.code(400).send({ error: 'wrong_code' });
+    }
+    await elevate(req);
+    await adminLog(req.user, 'totp_login');
+    return { ok: true };
+  });
+
+  // Turning it on: a new secret for the authenticator app, then one code from the app to confirm.
+  app.post('/api/admin/totp/setup', async (req, reply) => {
+    needAdminPhone(req);
+    if (!isAdmin(req.user)) return reply.code(401).send({ error: 'totp_required' });
+    const secret = totp.newSecret();
+    await q('update users set totp_pending=$2 where id=$1', [req.user.id, secret]);
+    return { secret, url: totp.otpauthUrl(secret, 'Smarto admin ' + req.user.phone) };
+  });
+  app.post('/api/admin/totp/enable', codeLimit, async (req, reply) => {
+    needAdminPhone(req);
+    if (!isAdmin(req.user)) return reply.code(401).send({ error: 'totp_required' });
+    const u = (await q('select totp_pending from users where id=$1', [req.user.id])).rows[0];
+    if (!u?.totp_pending || !totp.check(u.totp_pending, req.body?.code)) return reply.code(400).send({ error: 'wrong_code' });
+    await q('update users set totp_secret=totp_pending, totp_pending=null where id=$1', [req.user.id]);
+    await elevate(req);
+    await adminLog(req.user, 'totp_enabled');
+    return { ok: true };
+  });
+  app.post('/api/admin/totp/disable', codeLimit, async (req, reply) => {
+    needAdminPhone(req);
+    if (!isAdmin(req.user)) return reply.code(401).send({ error: 'totp_required' });
+    const u = (await q('select totp_secret from users where id=$1', [req.user.id])).rows[0];
+    if (!u?.totp_secret || !totp.check(u.totp_secret, req.body?.code)) return reply.code(400).send({ error: 'wrong_code' });
+    await q('update users set totp_secret=null, totp_pending=null where id=$1', [req.user.id]);
+    await adminLog(req.user, 'totp_disabled');
+    return { ok: true };
   });
 }

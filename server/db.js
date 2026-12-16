@@ -89,6 +89,19 @@ create table if not exists history (
   restored_at bigint
 );
 create index if not exists history_ws_idx on history(ws_id, id desc);
+-- Two-step login for the platform admin: a code from an authenticator app.
+alter table users add column if not exists totp_secret text;
+alter table users add column if not exists totp_pending text;
+alter table sessions add column if not exists admin_ok_until bigint not null default 0;
+-- What the platform admin did, and to whom.
+create table if not exists admin_log (
+  id bigserial primary key,
+  at bigint not null,
+  uid text not null,
+  action text not null,
+  target text not null default '',
+  detail jsonb
+);
 create index if not exists docs_parent_idx on docs(parent);
 create index if not exists docs_people_uid_idx on docs((data->>'uid')) where parent like 'workspaces/%/people';
 create index if not exists docs_people_phone_idx on docs((data->>'phone')) where parent like 'workspaces/%/people';

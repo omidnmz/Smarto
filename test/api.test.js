@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import pg from 'pg';
 import crypto from 'node:crypto';
 import { challenge, verify } from '../server/pow.js';
+import * as totp from '../server/totp.js';
 
 const DB = process.env.TEST_DATABASE_URL;
 const PORT = 3999;
@@ -580,6 +581,55 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   await owner.add(`${ws}/people`, { name: 'کارمند', role: 'cashier', phone: '09121212122' });
   assert.equal((await staff.add('workspaces', { name: 'پنل خودم', type: 'retail' })).status, 200);
   assert.ok(s.id);
+});
+
+test('the admin can turn on a code from an authenticator app, and admin actions are logged', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const admin = await adminClient();
+  const owner = new Client();
+  const stranger = new Client();
+  await owner.login('09123434340');
+  await stranger.login('09123434341');
+  const ws = (await owner.add('workspaces', { name: 'لاگ ادمین', type: 'cafe' })).body.id;
+
+  // Others cannot use these routes or read the log.
+  assert.equal((await stranger.call('GET', '/api/admin/log')).status, 403);
+  assert.equal((await stranger.call('POST', '/api/admin/totp/setup', {})).status, 403);
+
+  // Turning it on: a secret, then one code from the app. A wrong code changes nothing.
+  const s = await admin.call('POST', '/api/admin/totp/setup', {});
+  assert.equal(s.status, 200);
+  assert.match(s.body.url, /^otpauth:\/\/totp\//);
+  assert.equal((await admin.call('POST', '/api/admin/totp/enable', { code: '000000' })).status, 400);
+  assert.equal((await admin.call('POST', '/api/admin/totp/enable', { code: totp.codeAt(s.body.secret) })).status, 200);
+  // The session that turned it on stays open.
+  assert.equal((await admin.call('GET', '/api/admin/overview')).status, 200);
+
+  // A new sign-in on the admin phone is locked until the code is typed.
+  const fresh = new Client();
+  const me = await fresh.login(ADMIN);
+  assert.equal(me.isAdmin, false);
+  assert.equal((await fresh.call('GET', '/api/me')).body.adminLocked, true);
+  assert.equal((await fresh.call('GET', '/api/admin/overview')).body.error, 'totp_required');
+  assert.equal((await fresh.get(`workspaces/${ws}/orders`)).status, 403);
+  assert.equal((await fresh.call('POST', '/api/admin/totp/verify', { code: '123' })).status, 400);
+  assert.equal((await fresh.call('POST', '/api/admin/totp/verify', { code: totp.codeAt(s.body.secret) })).status, 200);
+  assert.equal((await fresh.call('GET', '/api/me')).body.adminLocked, false);
+  assert.equal((await fresh.call('GET', '/api/admin/overview')).status, 200);
+
+  // Changes to someone else's business, and account actions, go in the log.
+  assert.equal((await fresh.patch(`workspaces/${ws}`, { plan: 'pro' })).status, 200);
+  const sid = (await fresh.call('GET', '/api/admin/overview')).body.users.find((u) => u.phone === '09123434341')?.id;
+  assert.equal((await fresh.call('POST', '/api/admin/user', { id: sid, blocked: true })).status, 200);
+  const log = (await fresh.call('GET', '/api/admin/log')).body.items;
+  const actions = log.map((x) => x.action);
+  for (const a of ['totp_enabled', 'totp_failed', 'totp_login', 'update']) assert.ok(actions.includes(a), a);
+  assert.equal(log.find((x) => x.action === 'update').target, `workspaces/${ws}`);
+  assert.equal(log.find((x) => x.action === 'update').detail.plan, 'pro');
+  assert.ok(actions.includes('block_user'));
+
+  // Turning it off needs a code too, so the other tests' admin session is as before.
+  assert.equal((await admin.call('POST', '/api/admin/totp/disable', { code: '000000' })).status, 400);
+  assert.equal((await admin.call('POST', '/api/admin/totp/disable', { code: totp.codeAt(s.body.secret) })).status, 200);
 });
 
 test('the puzzle check refuses missing, wrong, expired and reused answers', () => {
