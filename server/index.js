@@ -10,6 +10,7 @@ import { authRoutes, currentUser } from './auth.js';
 import { AccessError } from './access.js';
 import { adminRoutes } from './admin.js';
 import { clubRoutes } from './club.js';
+import { exportRoutes } from './export.js';
 import { publicRoutes, wsForHost } from './public.js';
 import * as store from './store.js';
 
@@ -50,6 +51,7 @@ app.setErrorHandler((err, req, reply) => {
 authRoutes(app);
 adminRoutes(app);
 clubRoutes(app);
+exportRoutes(app);
 publicRoutes(app);
 
 // Public business pages: /b/<slug>, or the root of a business's own domain (VIP).
