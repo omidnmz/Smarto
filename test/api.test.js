@@ -405,6 +405,40 @@ test('monthly subscription: one free month, then read-only until renewed', { ski
   assert.equal((await owner.add(`${ws}/products`, { name: 'ب' })).status, 200);
 });
 
+test('the free month cannot be stretched by the owner', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const admin = await adminClient();
+  await owner.login('09128888891');
+  const today = new Date().toISOString().slice(0, 10);
+  const row = async (id) => (await admin.call('GET', '/api/admin/overview')).body.workspaces.find((x) => x.id === id);
+  // A made-up creation date is ignored on create and on update.
+  const w = await owner.add('workspaces', { name: 'کافه آینده', type: 'cafe', createdAt: Date.parse('2099-01-01') });
+  const first = await row(w.body.id);
+  assert.ok(Math.abs(first.createdAt - Date.now()) < 60000);
+  const until = first.paidUntil;
+  await owner.patch(`workspaces/${w.body.id}`, { createdAt: Date.parse('2099-01-01'), type: 'gold' });
+  const after = await row(w.body.id);
+  assert.equal(after.paidUntil, until);
+  assert.equal(after.type, 'cafe');
+
+  // Deleting the panel and making a new one keeps the first free month's end.
+  assert.equal((await owner.call('DELETE', `/api/doc?path=workspaces/${w.body.id}`)).status, 200);
+  const again = await owner.add('workspaces', { name: 'کافه دوباره', type: 'cafe' });
+  assert.equal((await row(again.body.id)).paidUntil, until);
+  assert.equal((await row(again.body.id)).trial, false);
+
+  // When that free month is already over, a panel made again starts read-only.
+  const db = new pg.Client({ connectionString: DB });
+  await db.connect();
+  await db.query(`update users set trial_until=$2 where phone=$1`, ['09128888891', Date.parse('2020-01-31')]);
+  await db.end();
+  await owner.call('DELETE', `/api/doc?path=workspaces/${again.body.id}`);
+  const late = await owner.add('workspaces', { name: 'کافه سوم', type: 'cafe' });
+  assert.equal((await row(late.body.id)).paidUntil, '2020-01-31');
+  assert.equal((await owner.add(`workspaces/${late.body.id}/tasks`, { title: 'x' })).body.error, 'subscription_expired');
+  assert.ok(until > today);
+});
+
 test('public business page', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const owner = new Client();
   const other = new Client();
