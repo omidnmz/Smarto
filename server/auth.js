@@ -3,6 +3,7 @@ import { newId, sha256, randomCode, randomToken, normalizePhone, hashPassword, c
 import { sendLoginCode } from './sms.js';
 import { isAdmin } from './access.js';
 import { linkInvites } from './store.js';
+import { track } from './metrics.js';
 
 const COOKIE = 'smarto_session';
 const SESSION_DAYS = 60;
@@ -29,6 +30,7 @@ async function signIn(reply, u) {
   const tok = randomToken();
   await q('insert into sessions(token_hash,user_id,expires_at) values($1,$2,$3)', [sha256(tok + pepper()), u.id, Date.now() + SESSION_DAYS * 864e5]);
   await linkInvites(u);
+  await track('login', { uid: u.id });
   reply.setCookie(COOKIE, tok, {
     path: '/', httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production', maxAge: SESSION_DAYS * 86400,
   });
@@ -94,6 +96,7 @@ export function authRoutes(app) {
     if (!u) {
       u = { id: newId(), phone };
       await q('insert into users(id,phone,created_at) values($1,$2,$3)', [u.id, phone, Date.now()]);
+      await track('signup', { uid: u.id, props: { method: 'code' } });
     }
     return signIn(reply, u);
   });
@@ -114,6 +117,7 @@ export function authRoutes(app) {
     if (!u) {
       u = { id: newId(), phone };
       await q('insert into users(id,phone,created_at,password_hash) values($1,$2,$3,$4)', [u.id, phone, Date.now(), hashPassword(pw)]);
+      await track('signup', { uid: u.id, props: { method: 'password' } });
     } else {
       const r = await q('update users set password_hash=$2, failed_logins=0 where id=$1 and password_hash is null returning 1', [u.id, hashPassword(pw)]);
       if (!r.rows[0]) return reply.code(409).send({ error: 'exists' });

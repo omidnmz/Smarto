@@ -1609,7 +1609,8 @@ function scrGProfit(){
 }
 
 // ---------- platform admin panel ----------
-let adm=null, admBusy=false;
+let adm=null, admBusy=false, admMet=null, admMetBusy=false;
+async function loadMetrics(){if(admMetBusy)return;admMetBusy=true;try{admMet=await smarto.admin.metrics(ui.admDays||30)}catch(e){toast('آمار خوانده نشد')}admMetBusy=false;if(uiView==='admin'&&!ws)render()}
 async function loadAdmin(){if(!amOwner||admBusy)return;admBusy=true;try{adm=await smarto.admin.overview()}catch(e){toast('اطلاعات مدیریت خوانده نشد')}admBusy=false;if(uiView==='admin'&&!ws)render()}
 const tsDay=t=>t?iso(t):'';
 const ago=t=>t?rel(iso(t)):'هرگز';
@@ -1621,7 +1622,7 @@ function scrAdmin(){
   const week=Date.now()-7*864e5;
   const pending=needReqs.filter(r=>!['تأیید شد','رد شد'].includes(r.status)).length;
   const head=`<div class="row"><h2>مدیریت سامانه</h2><div class="row" style="gap:8px"><button class="chip" data-admreload="1">به‌روزرسانی</button><button class="lnk" data-landing="1">بازگشت</button></div></div>
-  <div class="seg" role="group">${[['home','خلاصه'],['users','کاربران'],['panels','پنل‌ها'],['reqs','درخواست‌ها'+(pending?' ('+fmtN(pending)+')':'')]].map(([k,l])=>`<button data-admtab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
+  <div class="seg" role="group">${[['home','خلاصه'],['users','کاربران'],['panels','پنل‌ها'],['reqs','درخواست‌ها'+(pending?' ('+fmtN(pending)+')':'')],['metrics','سنجش']].map(([k,l])=>`<button data-admtab="${k}" aria-pressed="${tab===k}">${l}</button>`).join('')}</div>`;
   const search=ph=>`<input id="admq" type="search" value="${esc(ui.admQ||'')}" placeholder="${ph}" style="background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:9px 12px;color:var(--fg);width:100%" aria-label="جستجو">`;
   if(tab==='home'){
     const byType={};real.forEach(w=>{const k=w.typeLabel||TYPE_LABEL[w.type]||w.type;(byType[k]=byType[k]||{n:0,a:0}).n++;if(w.lastActive>week)byType[k].a++});
@@ -1651,7 +1652,27 @@ function scrAdmin(){
     return head+search('جستجوی نام کسب‌وکار یا شماره مالک')+`<div class="chips">${[['همه','همه'],['basic','پایه'],['pro','Pro'],['vip','VIP']].map(([k,l])=>`<button class="chip" data-admplan="${k}" aria-pressed="${pf===k}">${l} (${fmtN(k==='همه'?real.length:real.filter(w=>w.plan===k).length)})</button>`).join('')}</div>
       <section class="card"><div class="row"><h3>پنل‌ها</h3><span class="small muted">${fmtN(list.length)} پنل · به ترتیب آخرین فعالیت</span></div>${list.length?`<ul class="list">${list.slice(0,150).map(admWsRow).join('')}</ul>`:empty('پنلی پیدا نشد.')}</section>`;
   }
+  if(tab==='metrics')return head+admMetrics();
   return head+(upgradeInbox()+needInbox()||empty('درخواستی نیست.'));
+}
+// Pilot numbers: how many sign-ups get to a first real record and come back, and weekly use.
+function admMetrics(){
+  if(!admMet){loadMetrics();return empty('در حال بارگذاری…')}
+  const m=admMet, f=m.funnel, pct=n=>f.signups?' ('+fmtN(Math.round(n/f.signups*100))+'٪)':'';
+  const steps=[['ثبت‌نام',f.signups,'حساب تازه در این بازه'],['ساخت کسب‌وکار',f.madeBusiness,'دست‌کم یک پنل ساخته'],['اولین ثبت واقعی',f.firstRecord,'فروش، سفارش، نوبت، شارژ و مانند این‌ها'],['برگشت در هفته دوم',f.secondWeek,'هفت روز بعد از ساخت پنل دوباره کار کرده']];
+  const st=m.staff;
+  return `<div class="chips">${[30,90,365].map(d=>`<button class="chip" data-admdays="${d}" aria-pressed="${m.days===d}">${fmtN(d)} روز</button>`).join('')}</div>
+  <section class="card"><div class="row"><h3>از ثبت‌نام تا استفاده</h3><span class="small muted">${fmtN(m.days)} روز اخیر</span></div>
+    <ul class="list">${steps.map(([l,n,h])=>`<li><div class="grow"><div class="t">${l}</div><div class="m">${h}</div></div><span class="num">${fmtN(n)}${l==='ثبت‌نام'?'':pct(n)}</span></li>`).join('')}</ul></section>
+  <section class="card"><div class="row"><h3>استفاده هفتگی</h3><span class="small muted">کسب‌وکارهای نمونه و کارهای خود مدیر سامانه حساب نمی‌شوند</span></div>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>هفته</th><th>کسب‌وکار فعال</th><th>۳ روز یا بیشتر</th><th>افراد فعال</th></tr></thead><tbody>${m.weeks.map((w,i)=>`<tr><td>${i?jd(tsDay(w.from))+' تا '+jd(tsDay(w.to)):'۷ روز اخیر'}</td><td class="num">${fmtN(w.businesses)}</td><td class="num">${fmtN(w.regular)}</td><td class="num">${fmtN(w.people)}</td></tr>`).join('')}</tbody></table></div></section>
+  <section class="card"><h3>کارمندها</h3><div class="kpis">
+    <div class="kpi"><span class="lab">اضافه‌شده با شماره</span><span class="val">${fmtN(st.added)}</span></div>
+    <div class="kpi"><span class="lab">وارد شده و وصل شده</span><span class="val">${fmtN(st.joined)}</span><span class="hint">${st.added?fmtN(Math.round(st.joined/st.added*100))+'٪':''}</span></div>
+    <div class="kpi"><span class="lab">فعال در ۷ روز اخیر</span><span class="val">${fmtN(st.activeWeek)}</span></div></div></section>
+  <section class="card"><div class="row"><h3>هر کسب‌وکار</h3><span class="small muted">روزهای کار در ۷ و ۲۸ روز اخیر</span></div>
+    ${m.businesses.length?`<div class="tbl-wrap"><table class="tbl"><thead><tr><th>کسب‌وکار</th><th>۷ روز</th><th>۲۸ روز</th><th>افراد</th><th>ثبت‌ها</th><th>آخرین کار</th></tr></thead><tbody>${m.businesses.slice(0,200).map(b=>`<tr><td><button class="lnk" data-open="${b.id}">${esc(b.name||'بی‌نام')}</button> <span class="small muted">${esc(b.typeLabel||TYPE_LABEL[b.type]||b.type||'')}</span>${b.used?'':' <span class="pill p-mute">هنوز ثبت واقعی ندارد</span>'}</td><td class="num">${fmtN(b.days7)}</td><td class="num">${fmtN(b.days28)}</td><td class="num">${fmtN(b.people28)}</td><td class="num">${fmtN(b.writes28)}</td><td>${b.lastActive?jd(tsDay(b.lastActive)):'—'}</td></tr>`).join('')}</tbody></table></div>`:empty('هنوز کسب‌وکاری نیست.')}</section>
+  <p class="small muted" style="margin:0">این آمار از روز نصب این نسخه جمع می‌شود. فقط تعداد و زمان کارها نگه داشته می‌شود، نه محتوای آن‌ها.</p>`;
 }
 function admWsRow(w){
   return `<li><div class="grow"><div class="t">${esc(w.name||'بی‌نام')} <span class="small muted">${esc(w.typeLabel||TYPE_LABEL[w.type]||w.type||'')}</span></div>
@@ -2506,7 +2527,8 @@ V.addEventListener('click',async e=>{
   if(d.admpw){if(armed!=='admpw/'+d.admpw){armed='admpw/'+d.admpw;render();return}armed=null;try{const r=await smarto.admin.resetPassword(d.admpw);ui.admTemp={id:d.admpw,pw:r.password};render()}catch(e){toast('رمز موقت ساخته نشد')}return}
   if(d.logout){try{await smarto.logout()}catch(e){}myUid=null;myPhone=null;amOwner=false;renderAcct();smarto.reconnect();subscribeAccountData();uiView='landing';render();toast('از حساب خارج شدی');return}
   if(d.admin){uiView='admin';adm=null;ui.admQ='';render();window.scrollTo({top:0});return}
-  if(d.admreload){adm=null;render();return}
+  if(d.admreload){adm=null;admMet=null;render();return}
+  if(d.admdays){ui.admDays=+d.admdays;admMet=null;render();return}
   if(d.admtab){ui.admTab=d.admtab;ui.admQ='';armed=null;render();return}
   if(d.admplan){ui.admPlan=d.admplan;render();return}
   if(d.admblock){const u=adm&&adm.users.find(x=>x.id===d.admblock);if(!u)return;

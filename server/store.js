@@ -3,6 +3,7 @@ import { q, pool } from './db.js';
 import { newId, normalizePhone } from './ids.js';
 import { parsePath, assertRead, checkWrite, workspaceFilter, isAdmin, wsAccess, AccessError } from './access.js';
 import * as costs from './costs.js';
+import { touch, track } from './metrics.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
 export const bus = new EventEmitter();
@@ -70,6 +71,8 @@ export async function add(ctx, path, data) {
   await q('insert into docs(path,parent,id,data,updated_at) values($1,$2,$3,$4,$5)', [`${path}/${id}`, path, id, data, now()]);
   announce(path);
   if (p.col) (await costs.afterAdd(p, data)).forEach(announce);
+  if (p.top === 'workspaces' && p.segs.length === 1 && ctx.user && !isAdmin(ctx.user)) await track('ws_created', { uid: ctx.user.id, ws: id, props: { type: data.type || '' } });
+  else await touch(ctx, p, 'add');
   return id;
 }
 
@@ -92,6 +95,7 @@ export async function update(ctx, path, data, { replace = false } = {}) {
   await q(sql, [path, parent, id, data, now()]);
   announce(parent);
   if (p.col) (await costs.afterUpdate(p, data, await wsAccess(ctx, p.wsId))).forEach(announce);
+  await touch(ctx, p, 'update');
 }
 
 export async function remove(ctx, path) {
@@ -108,6 +112,7 @@ export async function remove(ctx, path) {
   const r = await q('delete from docs where path=$1 returning data', [path]);
   announce(parent);
   if (p.col && r.rows[0]) (await costs.afterRemove(p, r.rows[0].data)).forEach(announce);
+  await touch(ctx, p, 'delete');
 }
 
 // Links people the owner added by phone to the account that just logged in with that phone.

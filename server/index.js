@@ -9,6 +9,7 @@ import { seedSamples } from './seed.js';
 import { authRoutes, currentUser } from './auth.js';
 import { AccessError } from './access.js';
 import { adminRoutes } from './admin.js';
+import { metricsRoutes, migrateMetrics } from './metrics.js';
 import { clubRoutes } from './club.js';
 import { publicRoutes, wsForHost } from './public.js';
 import * as store from './store.js';
@@ -49,6 +50,7 @@ app.setErrorHandler((err, req, reply) => {
 
 authRoutes(app);
 adminRoutes(app);
+metricsRoutes(app);
 clubRoutes(app);
 publicRoutes(app);
 
@@ -93,6 +95,7 @@ app.setNotFoundHandler((req, reply) => {
 });
 
 await migrate();
+await migrateMetrics();
 if (process.env.SEED_SAMPLES !== 'false') {
   // Samples are reloaded on every start so their dates stay current; only the admin can change them anyway.
   const added = await seedSamples({ reset: true, log: app.log });
