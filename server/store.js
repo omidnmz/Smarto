@@ -6,6 +6,7 @@ import * as costs from './costs.js';
 import { filterRows, checkRecord } from './policy.js';
 import { touch, track } from './metrics.js';
 import * as sales from './sales.js';
+import * as appts from './appts.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
 export const bus = new EventEmitter();
@@ -24,7 +25,7 @@ const asObject = (d) => {
 async function hooked(ctx, p, op, data) {
   if (!p.col) return data;
   const a = await wsAccess(ctx, p.wsId);
-  return sales.beforeWrite(p, op, await costs.beforeWrite(p, op, data, a), a);
+  return appts.beforeWrite(p, op, await sales.beforeWrite(p, op, await costs.beforeWrite(p, op, data, a), a));
 }
 
 // Normalizes a person's phone and, if an account has proven that phone with a login code, links it.

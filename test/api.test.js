@@ -583,6 +583,36 @@ test('a second business panel needs an active Pro or VIP panel', { skip: !DB && 
   assert.ok(s.id);
 });
 
+test('a specialist cannot get two appointments at the same time', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  await owner.login('09129191910');
+  const ws = `workspaces/${(await owner.add('workspaces', { name: 'سالن تداخل', type: 'salon' })).body.id}`;
+  const color = (await owner.add(`${ws}/services`, { name: 'رنگ مو', price: 2500000, dur: 120 })).body.id;
+  const cut = (await owner.add(`${ws}/services`, { name: 'کوتاهی', price: 450000 })).body.id;
+  const base = { date: '2030-01-05', staff: 'p1', status: 'رزرو', clientName: 'مینا' };
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, time: '10:00', serviceId: color })).status, 200);
+  // Colour takes two hours, so 11:30 is taken but 12:00 is free; a cut is 30 minutes by default.
+  const clash = await owner.add(`${ws}/appointments`, { ...base, time: '11:30', serviceId: cut, clientName: 'سارا' });
+  assert.equal(clash.status, 409);
+  assert.equal(clash.body.error, 'slot_taken');
+  assert.equal(clash.body.time, '10:00');
+  assert.equal(clash.body.client, 'مینا');
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, time: '09:30', serviceId: cut })).status, 200);
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, time: '09:45', serviceId: cut })).status, 409);
+  const noon = await owner.add(`${ws}/appointments`, { ...base, time: '12:00', serviceId: cut });
+  assert.equal(noon.status, 200);
+  // Another specialist, or a cancelled appointment, does not clash.
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, staff: 'p2', time: '10:00', serviceId: cut })).status, 200);
+  const late = await owner.add(`${ws}/appointments`, { ...base, time: '13:00', serviceId: cut, status: 'لغو' });
+  assert.equal(late.status, 200);
+  // Moving one onto a taken time is refused; a deliberate double-booking goes through with force.
+  assert.equal((await owner.patch(`${ws}/appointments/${noon.body.id}`, { time: '10:30' })).status, 409);
+  assert.equal((await owner.patch(`${ws}/appointments/${noon.body.id}`, { note: 'ok' })).status, 200);
+  assert.equal((await owner.add(`${ws}/appointments`, { ...base, time: '11:00', serviceId: cut, force: true })).status, 200);
+  const all = (await owner.get(`${ws}/appointments`)).body.docs;
+  assert.ok(all.every((d) => !('force' in d.data)));
+});
+
 test('sales are priced and taken off the shelf on the server, and running numbers never repeat', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
   const owner = new Client();
   const till = new Client();
