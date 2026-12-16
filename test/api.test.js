@@ -602,3 +602,35 @@ test('nobody gets into an account or a business by typing a phone number', { ski
   assert.equal((await cook.get(`${ws}/orders`)).status, 200);
   assert.ok(p4.body.id);
 });
+
+test('staff pay is visible only to the owner, the GM and the person themselves', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const gm = new Client();
+  const stylist = new Client();
+  const reception = new Client();
+  await owner.login('09128880001');
+  const w = await owner.add('workspaces', { name: 'سالن حقوق', type: 'salon' });
+  const ws = `workspaces/${w.body.id}`;
+  await owner.add(`${ws}/people`, { name: 'مدیر کل', role: 'gm', phone: '09128880002', payType: 'حقوق ماهانه', pay: 30000000 });
+  await owner.add(`${ws}/people`, { name: 'آرایشگر', role: 'staff', phone: '09128880003', payType: 'درصدی', pay: 40, commission: 40 });
+  await owner.add(`${ws}/people`, { name: 'پذیرش', role: 'reception', phone: '09128880004', payType: 'حقوق ماهانه', pay: 15000000 });
+  await gm.login('09128880002');
+  await stylist.login('09128880003');
+  await reception.login('09128880004');
+  const byName = async (c) => Object.fromEntries((await c.get(`${ws}/people`)).body.docs.map((d) => [d.data.name, d.data]));
+
+  for (const c of [owner, gm]) {
+    const all = await byName(c);
+    assert.equal(all['پذیرش'].pay, 15000000);
+    assert.equal(all['آرایشگر'].commission, 40);
+  }
+  const s = await byName(stylist);
+  assert.equal(s['آرایشگر'].commission, 40);
+  assert.equal(s['پذیرش'].pay, undefined);
+  assert.equal(s['مدیر کل'].payType, undefined);
+  assert.equal(s['پذیرش'].name, 'پذیرش');
+  const r = await byName(reception);
+  assert.equal(r['پذیرش'].pay, 15000000);
+  assert.equal(r['آرایشگر'].commission, undefined);
+  assert.equal(r['آرایشگر'].pay, undefined);
+});
