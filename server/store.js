@@ -8,6 +8,7 @@ import { touch, track } from './metrics.js';
 import * as sales from './sales.js';
 import * as appts from './appts.js';
 import * as cashup from './cashup.js';
+import * as approvals from './approvals.js';
 
 // Every write announces the collection it touched; open streams decide who hears it.
 export const bus = new EventEmitter();
@@ -23,10 +24,11 @@ const asObject = (d) => {
   return Object.fromEntries(Object.entries(d).filter(([k]) => !k.startsWith('_')));
 };
 // Workspace-level side effects (cost control) run around writes to workspace collections.
-async function hooked(ctx, p, op, data) {
+async function hooked(ctx, p, op, data, old = null) {
   if (!p.col) return data;
   const a = await wsAccess(ctx, p.wsId);
   data = await cashup.beforeWrite(p, op, data, a);
+  data = approvals.beforeWrite(p, op, data, a, old);
   return appts.beforeWrite(p, op, await sales.beforeWrite(p, op, await costs.beforeWrite(p, op, data, a), a));
 }
 
@@ -171,8 +173,9 @@ export async function addDoc(ctx, path, data) {
 export async function update(ctx, path, data, { replace = false } = {}) {
   const p = parsePath(path, 'doc');
   data = await cleanPerson(p, await checkWrite(ctx, p, replace ? 'set' : 'update', asObject(data)));
-  if (p.col) data = await checkRecord(await wsAccess(ctx, p.wsId), p, replace ? 'set' : 'update', await stored(path), data);
-  data = await hooked(ctx, p, replace ? 'set' : 'update', data);
+  const old = p.col ? await stored(path) : null;
+  if (p.col) data = await checkRecord(await wsAccess(ctx, p.wsId), p, replace ? 'set' : 'update', old, data);
+  data = await hooked(ctx, p, replace ? 'set' : 'update', data, old);
   const parent = p.segs.slice(0, -1).join('/');
   const id = p.segs[p.segs.length - 1];
   if (p.top === 'requests' || p.segs.length === 2) {
