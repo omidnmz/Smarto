@@ -187,6 +187,9 @@ test('cost control for café and restaurant plans', { skip: !DB && 'TEST_DATABAS
 
   assert.equal((await admin.patch(ws, { plan: 'pro' })).status, 200);
   assert.equal((await doc(owner, 'workspaces', w.body.id)).plan, 'pro');
+  // Recipes are a Pro feature: the one sent on the basic plan was not kept, so it is set now.
+  assert.equal((await doc(owner, `${ws}/menu`, latte)).recipe, undefined);
+  assert.equal((await owner.patch(`${ws}/menu/${latte}`, { recipe: [{ iid: milk, qty: 0.2 }] })).status, 200);
 
   // A purchase raises stock and moves the unit cost to the weighted average.
   const buy = await owner.add(`${ws}/purchases`, { iid: milk, qty: 10, total: 600000, date: '2026-11-01' });
@@ -248,6 +251,8 @@ test('salon supplies follow appointments on paid plans', { skip: !DB && 'TEST_DA
   assert.equal(await stock(), 1);
 
   await admin.patch(ws, { plan: 'vip' });
+  // Recipes are a Pro feature: the one sent on the basic plan was not kept, so it is set now.
+  await owner.patch(`${ws}/services/${color}`, { recipe: [{ iid: dye, qty: 0.06 }] });
   const a1 = (await owner.add(`${ws}/appointments`, { serviceId: color, status: 'رزرو' })).body.id;
   assert.equal(await stock(), 1);
   await owner.patch(`${ws}/appointments/${a1}`, { status: 'انجام‌شده' });
@@ -731,6 +736,8 @@ test('online-shop orders give stock back when cancelled, and gold invoices are w
   const jeweler = new Client();
   await jeweler.login('09127878783');
   const gold = `workspaces/${(await jeweler.add('workspaces', { name: 'طلا', type: 'gold' })).body.id}`;
+  // The buying rate (real profit of a gold shop) is a Pro feature.
+  await (await adminClient()).patch(gold, { plan: 'pro' });
   const gid = (await jeweler.add(`${gold}/products`, { name: 'النگو', weight: 10, karat: 750, stock: 1, buyRate: 4000000 })).body.id;
   const g = await jeweler.add(`${gold}/gsales`, { kind: 'فروش', pid: gid, weight: 10, karat: 750, rate: 5000000, wage: 10, profit: 7, tax: 10, amount: 1, method: 'نقد' });
   const inv = (await jeweler.get(`${gold}/gsales`)).body.docs.find((d) => d.id === g.body.id).data;
@@ -1349,6 +1356,41 @@ test('settings that would make the live site unsafe stop the start', async () =>
   const dev = checkConfig({ DATABASE_URL: 'x' });
   assert.equal(dev.errors.length, 0);
   assert.ok(dev.warnings.length >= 3);
+});
+
+test('what Pro adds is locked on the server, not only hidden in the panel', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const admin = await adminClient();
+  await owner.login('09125550501');
+  const cafe = await owner.add('workspaces', { name: 'کافه پایه', type: 'cafe', costTarget: 30 });
+  const ws = `workspaces/${cafe.body.id}`;
+  const wsDoc = async (c = owner) => (await c.get('workspaces')).body.docs.find((x) => x.id === cafe.body.id).data;
+  assert.equal((await wsDoc()).costTarget, undefined);
+  // Recipes (cost control) are not stored on the basic plan.
+  const m = await owner.add(`${ws}/menu`, { name: 'لاته', price: 100000, recipe: [{ iid: 'x', qty: 1 }] });
+  assert.equal(m.status, 200);
+  assert.equal((await owner.get(`${ws}/menu`)).body.docs[0].data.recipe, undefined);
+  const r = await owner.patch(`${ws}/menu/${m.body.id}`, { recipe: [{ iid: 'x', qty: 1 }], updatedAt: 1 });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.error, 'plan_required');
+  // Panel settings of the Pro pages: refused alone, dropped beside other changes.
+  assert.equal((await owner.patch(ws, { costTarget: 25 })).body.error, 'plan_required');
+  assert.equal((await owner.patch(ws, { name: 'کافه پایه ۲', capRate: 4 })).status, 200);
+  assert.equal((await wsDoc()).capRate, undefined);
+  assert.equal((await wsDoc()).name, 'کافه پایه ۲');
+
+  // On Pro they work, and they are kept if the plan goes back to basic, just not shown.
+  await admin.patch(ws, { plan: 'pro' });
+  assert.equal((await owner.patch(`${ws}/menu/${m.body.id}`, { recipe: [{ iid: 'x', qty: 2 }], updatedAt: 2 })).status, 200);
+  assert.equal((await owner.patch(ws, { costTarget: 25 })).status, 200);
+  assert.deepEqual((await owner.get(`${ws}/menu`)).body.docs[0].data.recipe, [{ iid: 'x', qty: 2 }]);
+  await admin.patch(ws, { plan: 'basic' });
+  assert.equal((await owner.get(`${ws}/menu`)).body.docs[0].data.recipe, undefined);
+  assert.deepEqual((await admin.get(`${ws}/menu`)).body.docs[0].data.recipe, [{ iid: 'x', qty: 2 }]);
+  // A basic-plan edit of other fields keeps the stored recipe for when Pro comes back.
+  assert.equal((await owner.patch(`${ws}/menu/${m.body.id}`, { price: 120000 })).status, 200);
+  await admin.patch(ws, { plan: 'vip' });
+  assert.deepEqual((await owner.get(`${ws}/menu`)).body.docs[0].data.recipe, [{ iid: 'x', qty: 2 }]);
 });
 
 test('advertising SMS skip customers who opted out', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
