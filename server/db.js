@@ -46,6 +46,9 @@ alter table users add column if not exists last_login bigint;
 alter table users add column if not exists password_hash text;
 alter table users add column if not exists failed_logins int not null default 0;
 alter table users add column if not exists locked_until bigint not null default 0;
+-- When the free month of the account's first own panel ends; a panel made again after deleting
+-- every own panel continues that free month instead of starting a new one.
+alter table users add column if not exists trial_until bigint;
 create index if not exists docs_parent_idx on docs(parent);
 create index if not exists docs_people_uid_idx on docs((data->>'uid')) where parent like 'workspaces/%/people';
 create index if not exists docs_people_phone_idx on docs((data->>'phone')) where parent like 'workspaces/%/people';
