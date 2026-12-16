@@ -59,7 +59,23 @@ export async function list(ctx, path) {
   } else {
     r = await q('select id, data from docs where parent=$1', [path]);
   }
+  if (p.col === 'people') return hidePay(ctx, p, r.rows);
   return r.rows.map((x) => ({ id: x.id, data: x.data }));
+}
+
+// Pay is as private as the salaries book: only the owner and the GM see everyone's pay type,
+// pay and commission. Everyone else sees only their own (a stylist needs their share).
+const PAY_FIELDS = ['payType', 'pay', 'commission'];
+const PAY_READERS = ['owner', 'gm'];
+async function hidePay(ctx, p, rows) {
+  const a = await wsAccess(ctx, p.wsId);
+  const all = isAdmin(ctx.user) || a.owner || PAY_READERS.includes(a.role);
+  return rows.map((x) => {
+    if (all || (ctx.user && x.data.uid === ctx.user.id)) return { id: x.id, data: x.data };
+    const data = { ...x.data };
+    PAY_FIELDS.forEach((k) => delete data[k]);
+    return { id: x.id, data };
+  });
 }
 
 export async function add(ctx, path, data) {
