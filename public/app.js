@@ -2401,7 +2401,7 @@ function scrLanding(){
       <div><b>روی هر کسب‌وکار پایین بزن و پنلش را از چشم هر نفر ببین</b><p>مالک، مدیر، منشی، فروشنده، گارسون یا صندوق‌دار: هر نقش اپلیکیشن و صفحهٔ خودش را دارد. بالای پنل نقش را عوض کن و ببین هر کس چه می‌بیند. بدون ثبت‌نام.</p>
       <div class="try-roles"><span>مالک</span><span>مدیر</span><span>منشی</span><span>فروشنده</span><span>گارسون</span><span>صندوق‌دار</span></div></div></div>
     <div class="tiles">${gymetTile()}${types.map(t=>{const d=demoOf(t);return d?wsTile(d,true):''}).join('')}${factoryTile()}</div></section>
-  <section class="lsec"><div class="sec-head"><span class="eyebrow">چرا اسمارتو</span><h2>همه چیز سر جای خودش</h2></div>
+  <section class="lsec"><div class="sec-head"><span class="eyebrow">چرا مدیرت</span><h2>همه چیز سر جای خودش</h2></div>
     <div class="feats">${FEATURES.map(([ic,t,d])=>`<div class="feat"><span class="fi">${ICON[ic]}</span><h3>${t}</h3><p>${d}</p></div>`).join('')}</div></section>
   <section class="lsec" id="plans"><div class="sec-head"><span class="eyebrow">پلن‌ها</span><h2>ماه اول رایگان؛ با Pro تخصصی‌تر مدیریت کن</h2><p class="muted">همه پلن‌ها ماهانه‌اند و ماه اول هر پنل رایگان است تا با ابزارها آشنا شوی. پلن پایه برای اداره روزمره کافی است و Pro و VIP ابزارهای تخصصی هر صنف را اضافه می‌کنند.</p></div>
     <div class="feats plans">${PLAN_CARDS.map(c=>`<div class="feat${c.hot?' hot':''}"><div class="row" style="justify-content:flex-start;gap:8px"><h3 style="margin:0">${c.name}</h3>${c.badge?`<span class="pill ${c.hot?'p-info':'p-mute'}">${c.badge}</span>`:''}</div><p>${c.desc}</p>
@@ -2436,7 +2436,7 @@ const gymetTile=()=>`<button class="tile g-tile" data-gymet="1"><span class="ti 
 const gymShot=(n,alt)=>`<div class="g-ph"><img src="/img/gymet/${n}.webp" alt="${alt}" loading="lazy" width="390" height="844"></div>`;
 const gymGo=(label,cls='')=>`<a class="btn big g-btn ${cls}" href="${GYMET_URL}" target="_blank" rel="noopener">${label}</a>`;
 function scrGymet(){
-  return `<div class="row"><span class="small muted">اسمارتو › جیمت</span><button class="lnk" data-landing="1">بازگشت به صفحهٔ اول</button></div>
+  return `<div class="row"><span class="small muted">مدیرت › جیمت</span><button class="lnk" data-landing="1">بازگشت به صفحهٔ اول</button></div>
   <section class="g-hero">
     <div class="g-hero-t"><span class="eyebrow">مدیریت باشگاه و مربیگری</span>
       <h1>تمرین، تغذیه و باشگاه؛ <em>همه در جیمت</em></h1>
@@ -2506,7 +2506,7 @@ function scrCreate(){
   </form>`;
 }
 const fmtInv=c=>String(c||'').slice(0,5)+'-'+String(c||'').slice(5);
-function staffInvText(){const i=ui.staffInv;return `سلام ${i.name}، به تیم «${ws.name}» در اسمارتو دعوت شدی.\nکد دعوت: ${fmtInv(i.code)}\nدر ${location.origin} با شماره ${i.phone} ثبت‌نام کن و این کد را بزن. اگر از قبل حساب داری، وارد شو و کد را در «حساب من» بزن.\nاین کد تا ${jd(tsDay(i.exp))} معتبر است.`}
+function staffInvText(){const i=ui.staffInv;return `سلام ${i.name}، به تیم «${ws.name}» در مدیرت دعوت شدی.\nکد دعوت: ${fmtInv(i.code)}\nدر ${location.origin} با شماره ${i.phone} ثبت‌نام کن و این کد را بزن. اگر از قبل حساب داری، وارد شو و کد را در «حساب من» بزن.\nاین کد تا ${jd(tsDay(i.exp))} معتبر است.`}
 function teamGroup(title,list,roles,isStore,hint){
   const payTxt=p=>p.payType?esc(p.payType)+(+p.pay?' · '+(p.payType==='درصدی'?fmtN(p.pay)+'٪':fmtN(p.pay)+' تومان'):''):'';
   return `<section class="card"><div class="row"><h3>${title}</h3><span class="small muted">${fmtN(list.length)} نفر</span></div>
@@ -2734,7 +2734,7 @@ function renderWs(){
   document.getElementById('whoWrap').hidden=!(ws&&canPreview());
   document.getElementById('gear').hidden=!(ws&&me&&['owner','gm'].includes(me.role));
   document.getElementById('clubBtn').hidden=!(ws&&me&&DESK.includes(me.role)&&!BLD_TYPES.includes(ws.type));
-  document.getElementById('wsname').textContent=ws?ws.name:'اسمارتو';
+  document.getElementById('wsname').textContent=ws?ws.name:'مدیرت';
   // Someone with more than one business switches between them from the panel's title.
   const sw=document.getElementById('wsSwitch'), mineWs=ws&&myUid?workspaces.filter(w=>(w._access==='owner'||w._access==='member')&&!w.example):[];
   const show=!!ws&&mineWs.some(w=>w.id===ws.id);
@@ -2803,7 +2803,7 @@ V.addEventListener('click',async e=>{
   if(d.admshared){ui.admShared=d.admshared==='1';ui.admCode=null;render();return}
   if(d.staffinv){const p=state.people.find(x=>x.id===d.staffinv);if(!p)return;try{const r=await smarto.staffInvite(ws.id,p.id);ui.staffInv={pid:p.id,name:p.name,phone:p.phone,code:r.code,exp:r.expiresAt};render()}catch(e){toast(e.code==='already_joined'?'این عضو قبلاً وارد شده است':e.code==='no_phone'?'اول شماره موبایلش را ثبت کن':e.status===403?'فقط مالک یا مدیر کل می‌تواند دعوت بفرستد':'کد ساخته نشد')}return}
   if(d.copyinv){const t=staffInvText();try{await navigator.clipboard.writeText(t);toast('پیام دعوت کپی شد')}catch(e){toast('کپی نشد')}return}
-  if(d.copyadmcode){const c=ui.admCode;const t=`کد دعوت اسمارتو: ${fmtInv(c.code)}\nدر ${location.origin} با شماره موبایلت ثبت‌نام کن و این کد را بزن. این کد ${c.shared?'':'یک‌بار مصرف است و '}تا ${jd(tsDay(c.exp))} معتبر است.`;try{await navigator.clipboard.writeText(t);toast('پیام کپی شد')}catch(e){toast('کپی نشد')}return}
+  if(d.copyadmcode){const c=ui.admCode;const t=`کد دعوت مدیرت: ${fmtInv(c.code)}\nدر ${location.origin} با شماره موبایلت ثبت‌نام کن و این کد را بزن. این کد ${c.shared?'':'یک‌بار مصرف است و '}تا ${jd(tsDay(c.exp))} معتبر است.`;try{await navigator.clipboard.writeText(t);toast('پیام کپی شد')}catch(e){toast('کپی نشد')}return}
   if(d.admrevoke){if(armed!=='rev/'+d.admrevoke){armed='rev/'+d.admrevoke;render();return}armed=null;try{await smarto.admin.revokeInvite(d.admrevoke);admInv=null;render()}catch(e){toast('باطل نشد')}return}
   if(d.totpsetup){try{ui.totpSetup=await smarto.admin.totpSetup();render()}catch(e){toast('راه‌اندازی نشد')}return}
   if(d.copytotp){try{await navigator.clipboard.writeText(ui.totpSetup.secret);toast('کلید کپی شد')}catch(e){toast('کپی نشد')}return}
@@ -3175,12 +3175,12 @@ function scrLogin(){
       <label class="full">رمز عبور (حداقل ۶ حرف یا رقم)<input id="lg-pw" name="password" type="password" autocomplete="new-password" minlength="6" required></label>
       <label class="full">تکرار رمز<input id="lg-pw2" name="password2" type="password" autocomplete="new-password" minlength="6" required></label>
       <label class="full">کد دعوت<input id="lg-code" name="code" inputmode="numeric" autocomplete="off" placeholder="12345-67890" dir="ltr" required></label>
-      <p class="full small muted" style="margin:0">ثبت‌نام در اسمارتو فعلاً با دعوت است. صاحب کسب‌وکار کد را از پشتیبانی اسمارتو می‌گیرد، و کارمند از صاحب کسب‌وکارش.</p>
+      <p class="full small muted" style="margin:0">ثبت‌نام در مدیرت فعلاً با دعوت است. صاحب کسب‌وکار کد را از پشتیبانی مدیرت می‌گیرد، و کارمند از صاحب کسب‌وکارش.</p>
       <button class="btn full">ساخت حساب</button></form>`;
   else body=`<form class="f card" data-form="pwlogin" style="padding:14px">${phone}
       <label class="full">رمز عبور<input id="lg-pw" name="password" type="password" autocomplete="current-password" required></label>
       <button class="btn full">ورود</button></form>
-    <p class="small muted" style="margin:0">رمزت را فراموش کرده‌ای؟ به پشتیبانی اسمارتو پیام بده تا یک رمز موقت برایت بسازد.</p>`;
+    <p class="small muted" style="margin:0">رمزت را فراموش کرده‌ای؟ به پشتیبانی مدیرت پیام بده تا یک رمز موقت برایت بسازد.</p>`;
   return `
   <div class="row"><h2>${m==='signup'?'ثبت‌نام':'ورود'}</h2><button class="lnk" data-landing="1">انصراف</button></div>
   <p class="muted" style="margin:0">با شماره موبایل و رمز عبور وارد شو. اگر صاحب کسب‌وکار برایت کد دعوت فرستاده، آن را هنگام ثبت‌نام بزن؛ اگر از قبل حساب داری، بعد از ورود در «حساب من» واردش کن.</p>

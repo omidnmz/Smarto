@@ -104,7 +104,7 @@
     V.innerHTML = [
       d.example ? '<div class="sample">این صفحه نمونه است تا ببینی صفحه کسب‌وکارت چه شکلی می‌شود.</div>' : '',
       checkoutCard(), bookCard(), itemsCard(), joinCard(),
-      d.badge ? '<p class="badge">ساخته‌شده با <a href="/">اسمارتو</a>، پنل هوشمند کسب‌وکار</p>' : '',
+      d.badge ? '<p class="badge">ساخته‌شده با <a href="/">مدیرت</a>، پنل هوشمند کسب‌وکار</p>' : '',
     ].join('');
     const n = cartCount();
     BAR.hidden = !(d.order && n && ui.step !== 'checkout' && !ui.ordered);
@@ -150,6 +150,6 @@
     head(); render();
   }).catch(() => {
     H.innerHTML = '<h1>صفحه پیدا نشد</h1>';
-    V.innerHTML = '<div class="empty">این صفحه وجود ندارد یا صاحبش آن را خاموش کرده است. <a href="/">اسمارتو</a></div>';
+    V.innerHTML = '<div class="empty">این صفحه وجود ندارد یا صاحبش آن را خاموش کرده است. <a href="/">مدیرت</a></div>';
   });
 })();

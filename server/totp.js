@@ -32,4 +32,4 @@ export function check(secret, code, t = Date.now()) {
   if (c.length !== 6 || !secret) return false;
   return [-1, 0, 1].some((k) => crypto.timingSafeEqual(Buffer.from(codeAt(secret, t + k * 30000)), Buffer.from(c)));
 }
-export const otpauthUrl = (secret, label) => `otpauth://totp/${encodeURIComponent(label)}?secret=${secret}&issuer=Smarto`;
+export const otpauthUrl = (secret, label) => `otpauth://totp/${encodeURIComponent(label)}?secret=${secret}&issuer=Modiret`;

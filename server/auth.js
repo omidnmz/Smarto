@@ -228,7 +228,7 @@ export function authRoutes(app) {
     if (!isAdmin(req.user)) return reply.code(401).send({ error: 'totp_required' });
     const secret = totp.newSecret();
     await q('update users set totp_pending=$2 where id=$1', [req.user.id, secret]);
-    return { secret, url: totp.otpauthUrl(secret, 'Smarto admin ' + req.user.phone) };
+    return { secret, url: totp.otpauthUrl(secret, 'Modiret admin ' + req.user.phone) };
   });
   app.post('/api/admin/totp/enable', codeLimit, async (req, reply) => {
     needAdminPhone(req);
