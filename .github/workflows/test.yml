@@ -8,7 +8,9 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        # The same official image from AWS's public mirror: Docker Hub refuses pulls once its
+        # anonymous rate limit is reached (429), which failed runs before any test ran.
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: smarto_test
