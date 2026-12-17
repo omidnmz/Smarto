@@ -118,7 +118,7 @@ footer{margin-top:16px;font-size:.75rem;color:#8a9690;text-align:center}
 </style></head><body>
 <main><header><h1>${esc(ws.name || '')}</h1>${contact ? `<div class="muted">${contact}</div>` : ''}<h2>${esc(r.title)}</h2>${r.sub ? `<div class="sub">${r.sub}</div>` : ''}</header>
 ${r.html}
-<footer>صادرشده با اسمارتو</footer></main>
+<footer>صادرشده با مدیرت</footer></main>
 <div class="bar"><button onclick="print()">چاپ</button><button class="alt" id="share">ارسال لینک</button></div>
 <script>document.getElementById('share').onclick=async()=>{const u=${JSON.stringify(link)};try{if(navigator.share){await navigator.share({title:document.title,url:u});return}}catch(e){}try{await navigator.clipboard.writeText(u);document.getElementById('share').textContent='لینک کپی شد'}catch(e){prompt('لینک رسید',u)}};</script>
 </body></html>`;
