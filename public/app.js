@@ -2364,8 +2364,11 @@ const TEMPLATES={
 };
 const SOON=['آموزشگاه','باشگاه ورزشی','آژانس و خدمات'];
 // Our own products, each with an intro page at its own address.
-const PAGE_VIEW={'/gymet':'gymet',[SAHEL_PATH]:'sahel'};
-let myUid=null, uiView=PAGE_VIEW[location.pathname]||'landing', createType='salon', createTeam='2-5', jobTypes=[];
+// Canonical address first; the others (and any letter case or trailing slash) open the same page.
+const PAGE_VIEW={'/gymet':'gymet',[SAHEL_PATH]:'sahel','/sahel-cup':'sahel','/sahel':'sahel','/sportcup':'sahel','/sport-cup':'sahel','/ساحل‌کاپ':'sahel','/ساحلکاپ':'sahel','/ساحل-کاپ':'sahel'};
+const pagePath=()=>{let p=location.pathname;try{p=decodeURIComponent(p)}catch(e){}return p.toLowerCase().replace(/\/+$/,'')||'/'};
+const pageView=()=>PAGE_VIEW[pagePath()];
+let myUid=null, uiView=pageView()||'landing', createType='salon', createTeam='2-5', jobTypes=[];
 const TEAM_SIZES=[['1','فقط خودم'],['2-5','۲ تا ۵ نفر'],['6-20','۶ تا ۲۰ نفر'],['20+','بیشتر از ۲۰ نفر']];
 const teamLbl=k=>(TEAM_SIZES.find(x=>x[0]===k)||[])[1]||'';
 const tplOf=k=>{if(TEMPLATES[k])return {...TEMPLATES[k],base:k};const j=jobTypes.find(x=>'jt:'+x.id===k);if(!j)return {...TEMPLATES.salon,base:'salon'};const b=TEMPLATES[j.base]||TEMPLATES.salon;
@@ -2473,7 +2476,7 @@ function scrGymet(){
 }
 function goPage(view){if(ws)closeWs();uiView=view;const p=Object.keys(PAGE_VIEW).find(k=>PAGE_VIEW[k]===view);if(location.pathname!==p)history.pushState(null,'',p);render();window.scrollTo({top:0})}
 const goGymet=()=>goPage('gymet');
-window.addEventListener('popstate',()=>{if(ws)return;const v=PAGE_VIEW[location.pathname]||'landing',cur=Object.values(PAGE_VIEW).includes(uiView)?uiView:'landing';if(v===cur)return;uiView=v;render();window.scrollTo({top:0})});
+window.addEventListener('popstate',()=>{if(ws)return;const v=pageView()||'landing',cur=Object.values(PAGE_VIEW).includes(uiView)?uiView:'landing';if(v===cur)return;uiView=v;render();window.scrollTo({top:0})});
 const PLAN_CARDS=[
   {name:'پایه',badge:'ماه اول رایگان',desc:'همه چیزهایی که هر روز لازم داری.',items:['پنل آماده برای نوع کسب‌وکارت','فروش، سفارش، نوبت و مشتری','کارهای تیم با یادآوری','هزینه‌ها، حقوق و انبار ساده'],cta:'<button class="btn ghost" data-create="1">یک ماه رایگان امتحان کن</button>'},
   {name:'Pro',badge:'مدیریت تخصصی',hot:1,desc:'ابزارهای تخصصی صنف تو، برای وقتی که می‌خواهی سود را دقیق کنترل کنی.',items:['چند کسب‌وکار با یک حساب: مثلاً کافه و سالن، هر کدام با پنل خودش','کاست کنترل کافه و رستوران: دستور تهیه، بهای تمام‌شده و درصد فود کاست هر آیتم','هشدار وقتی هزینه مواد از سقف بالاتر برود','خرید مواد اولیه و انبار که با هر فروش خودش کم می‌شود','سالن زیبایی و کلینیک: مواد مصرفی هر خدمت که با هر نوبت انجام‌شده از انبار کم می‌شود','نمایشگاه ماشین: سود واقعی هر ماشین بعد از خواب سرمایه و سهم فروشنده','طلافروشی: سود واقعی هر فاکتور، جدا از سود نوسان نرخ طلا'],cta:'<span class="small muted">از داخل پنل با دکمه «ارتقا» فعال می‌شود.</span>'},
@@ -2866,7 +2869,7 @@ V.addEventListener('click',async e=>{
   if(d.gymet){goGymet();return}
   if(d.sahel){goPage('sahel');return}
   if(d.sahelagain){sahelDone=null;render();return}
-  if(d.landing){if(PAGE_VIEW[location.pathname])history.pushState(null,'','/');uiView='landing';render();window.scrollTo({top:0});return}
+  if(d.landing){if(pageView())history.pushState(null,'','/');uiView='landing';render();window.scrollTo({top:0});return}
   if(d.need){needJob=d.need==='factory'?'کارخانه':'';if(!myUid){needLogin('need');return}uiView='need';render();if(needJob){const j=document.getElementById('nd-job');if(j&&!j.value)j.value=needJob}window.scrollTo({top:0});return}
   if(d.planstatus){const [id,st]=d.planstatus.split('|');const pl=readPlan(id);try{await db.doc('requests/'+id).update({status:st,...(pl?{plan:pl}:{}),updatedAt:Date.now()});toast(st==='رد شد'?'درخواست رد شد':'وضعیت ذخیره شد')}catch(e){toast('ذخیره نشد')}return}
   if(d.approve){await approveRequest(d.approve);return}
@@ -3208,7 +3211,7 @@ render();
   subscribeAccountData();
   db.collection('jobtypes').onSnapshot(snap=>{jobTypes=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));if(!ws)render()},()=>{});
   db.collection('workspaces').onSnapshot(snap=>{workspaces=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0)||(a.createdAt||0)-(b.createdAt||0));
-    if(wsFirst){wsFirst=false;if(DEMO_ID){openDemo(DEMO_ID);return}const last=!PAGE_VIEW[location.pathname]&&workspaces.find(x=>x.id===ls.get('ws'));if(last){openWs(last);return}}
+    if(wsFirst){wsFirst=false;if(DEMO_ID){openDemo(DEMO_ID);return}const last=!pageView()&&workspaces.find(x=>x.id===ls.get('ws'));if(last){openWs(last);return}}
     if(ws){const w=workspaces.find(x=>x.id===ws.id);if(w)ws=w;else if(!ws.creating&&!ws._demo){closeWs();return}renderWs()}else render()},()=>{toast('خطا در خواندن داده‌ها')});
 })();
 async function afterLogin(){
