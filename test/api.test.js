@@ -1426,3 +1426,65 @@ test('advertising SMS skip customers who opted out', { skip: !DB && 'TEST_DATABA
   const only = await owner.call('POST', '/api/sms', { ws: w.body.id, text: 'x', kind: 'promo', to: to.slice(0, 2) });
   assert.equal(only.body.error, 'all_opted_out');
 });
+
+test("a panel's logo and colour: the logo on every plan, the colour on Pro and VIP", { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const owner = new Client();
+  const admin = await adminClient();
+  await owner.login('09125550601');
+  const w = await owner.add('workspaces', { name: 'املاک لوگودار', type: 'realestate' });
+  const ws = `workspaces/${w.body.id}`;
+  const wsDoc = async () => (await owner.get('workspaces')).body.docs.find((x) => x.id === w.body.id).data;
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  assert.equal((await owner.patch(ws, { logo })).status, 200);
+  assert.equal((await wsDoc()).logo, logo);
+  // Only small raster images: SVG and other strings are refused.
+  assert.equal((await owner.patch(ws, { logo: 'data:image/svg+xml;base64,PHN2Zz4=' })).body.error, 'bad_logo');
+  assert.ok((await owner.patch(ws, { logo: 'data:image/png;base64,' + 'A'.repeat(160000) })).status >= 400);
+  // The colour is a Pro field.
+  assert.equal((await owner.patch(ws, { brandColor: '#1d5fa8' })).body.error, 'plan_required');
+  await admin.patch(ws, { plan: 'pro' });
+  assert.equal((await owner.patch(ws, { brandColor: 'red' })).body.error, 'bad_color');
+  assert.equal((await owner.patch(ws, { brandColor: '#1D5FA8' })).status, 200);
+  assert.equal((await wsDoc()).brandColor, '#1d5fa8');
+  assert.equal((await owner.patch(ws, { logo: '', brandColor: '' })).status, 200);
+  assert.equal((await wsDoc()).logo, '');
+  // An owner cannot make their panel a hidden sample.
+  await owner.patch(ws, { unlisted: true, example: true });
+  assert.equal((await wsDoc()).unlisted, undefined);
+});
+
+test('private demos open only from their link and cannot be changed', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const admin = await adminClient();
+  const anon = new Client();
+  const user = new Client();
+  await user.login('09125550602');
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  assert.equal((await user.call('POST', '/api/admin/demo', { from: 'realestate1', name: 'x' })).status, 403);
+  assert.equal((await admin.call('POST', '/api/admin/demo', { from: 'nope', name: 'x' })).body.error, 'bad_sample');
+  const r = await admin.call('POST', '/api/admin/demo', { from: 'realestate1', name: 'املاک مرکزی کیش', logo, brandColor: '#0f766e' });
+  assert.equal(r.status, 200);
+  const id = r.body.id;
+  assert.match(id, /^d[A-Za-z0-9]{16}$/);
+  // Not listed for visitors or users, but the link opens it with all of the sample's records.
+  assert.ok(!(await anon.get('workspaces')).body.docs.some((x) => x.id === id));
+  assert.ok(!(await user.get('workspaces')).body.docs.some((x) => x.id === id));
+  const d = await anon.call('GET', `/api/demo/${id}`);
+  assert.equal(d.status, 200);
+  assert.equal(d.body.data.name, 'املاک مرکزی کیش');
+  assert.equal(d.body.data.logo, logo);
+  assert.equal(d.body.data.unlisted, true);
+  const src = (await anon.get('workspaces/realestate1/listings')).body.docs.length;
+  assert.ok(src > 0);
+  assert.equal((await anon.get(`workspaces/${id}/listings`)).body.docs.length, src);
+  // Read-only, like every sample.
+  assert.equal((await user.add(`workspaces/${id}/tasks`, { title: 'x' })).status, 403);
+  assert.equal((await user.patch(`workspaces/${id}`, { name: 'y' })).status, 403);
+  // Real panels are not opened by the demo link.
+  const own = await user.add('workspaces', { name: 'پنل واقعی', type: 'cafe' });
+  assert.equal((await anon.call('GET', `/api/demo/${own.body.id}`)).status, 404);
+  // The admin sees it and removes it with its records.
+  assert.ok((await admin.call('GET', '/api/admin/overview')).body.workspaces.find((x) => x.id === id).unlisted);
+  assert.equal((await admin.call('DELETE', `/api/admin/demo?id=${id}`)).status, 200);
+  assert.equal((await anon.call('GET', `/api/demo/${id}`)).status, 404);
+  assert.equal((await admin.get(`workspaces/${id}/listings`)).body.docs?.length || 0, 0);
+});
