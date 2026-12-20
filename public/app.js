@@ -2345,7 +2345,9 @@ const TEMPLATES={
   clinic:{label:'کلینیک و مطب',desc:'نوبت بیماران، پرونده و یادداشت ویزیت، پیگیری ویزیت بعدی، سهم پزشکان',defaults:'ویزیت - 600000\nلیزر - 2500000\nپاکسازی پوست - 1500000',staffRole:'staff',staffLabel:'پزشک',items:'services',itemsLabel:'خدمات'},
 };
 const SOON=['آموزشگاه','باشگاه ورزشی','آژانس و خدمات'];
-let myUid=null, uiView=location.pathname==='/gymet'?'gymet':'landing', createType='salon', createTeam='2-5', jobTypes=[];
+// Our own products, each with an intro page at its own address.
+const PAGE_VIEW={'/gymet':'gymet',[SAHEL_PATH]:'sahel'};
+let myUid=null, uiView=PAGE_VIEW[location.pathname]||'landing', createType='salon', createTeam='2-5', jobTypes=[];
 const TEAM_SIZES=[['1','فقط خودم'],['2-5','۲ تا ۵ نفر'],['6-20','۶ تا ۲۰ نفر'],['20+','بیشتر از ۲۰ نفر']];
 const teamLbl=k=>(TEAM_SIZES.find(x=>x[0]===k)||[])[1]||'';
 const tplOf=k=>{if(TEMPLATES[k])return {...TEMPLATES[k],base:k};const j=jobTypes.find(x=>'jt:'+x.id===k);if(!j)return {...TEMPLATES.salon,base:'salon'};const b=TEMPLATES[j.base]||TEMPLATES.salon;
@@ -2400,7 +2402,7 @@ function scrLanding(){
     <div class="try-hint"><span class="try-i"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
       <div><b>روی هر کسب‌وکار پایین بزن و پنلش را از چشم هر نفر ببین</b><p>مالک، مدیر، منشی، فروشنده، گارسون یا صندوق‌دار: هر نقش اپلیکیشن و صفحهٔ خودش را دارد. بالای پنل نقش را عوض کن و ببین هر کس چه می‌بیند. بدون ثبت‌نام.</p>
       <div class="try-roles"><span>مالک</span><span>مدیر</span><span>منشی</span><span>فروشنده</span><span>گارسون</span><span>صندوق‌دار</span></div></div></div>
-    <div class="tiles">${gymetTile()}${types.map(t=>{const d=demoOf(t);return d?wsTile(d,true):''}).join('')}${factoryTile()}</div></section>
+    <div class="tiles">${gymetTile()}${sahelTile()}${types.map(t=>{const d=demoOf(t);return d?wsTile(d,true):''}).join('')}${factoryTile()}</div></section>
   <section class="lsec"><div class="sec-head"><span class="eyebrow">چرا مدیرت</span><h2>همه چیز سر جای خودش</h2></div>
     <div class="feats">${FEATURES.map(([ic,t,d])=>`<div class="feat"><span class="fi">${ICON[ic]}</span><h3>${t}</h3><p>${d}</p></div>`).join('')}</div></section>
   <section class="lsec" id="plans"><div class="sec-head"><span class="eyebrow">پلن‌ها</span><h2>ماه اول رایگان؛ با Pro تخصصی‌تر مدیریت کن</h2><p class="muted">همه پلن‌ها ماهانه‌اند و ماه اول هر پنل رایگان است تا با ابزارها آشنا شوی. پلن پایه برای اداره روزمره کافی است و Pro و VIP ابزارهای تخصصی هر صنف را اضافه می‌کنند.</p></div>
@@ -2451,8 +2453,9 @@ function scrGymet(){
     <ol class="steps g-steps"><li><b>وارد جیمت شو</b><span>از مرورگر گوشی یا کامپیوتر؛ بدون نصب.</span></li><li><b>نقشت را انتخاب کن</b><span>شاگرد، مربی یا مدیر باشگاه.</span></li><li><b>شروع کن</b><span>برنامه بساز یا برنامه‌ات را از مربی بگیر.</span></li></ol></section>
   <section class="cta-band g-band-cta"><h2>آماده‌ای؟</h2><p>جیمت روی گوشی و کامپیوتر باز می‌شود.</p>${gymGo('شروع با جیمت')}</section>`;
 }
-function goGymet(){if(ws)closeWs();uiView='gymet';if(location.pathname!=='/gymet')history.pushState(null,'','/gymet');render();window.scrollTo({top:0})}
-window.addEventListener('popstate',()=>{if(ws)return;const g=location.pathname==='/gymet';if(g===(uiView==='gymet'))return;uiView=g?'gymet':'landing';render();window.scrollTo({top:0})});
+function goPage(view){if(ws)closeWs();uiView=view;const p=Object.keys(PAGE_VIEW).find(k=>PAGE_VIEW[k]===view);if(location.pathname!==p)history.pushState(null,'',p);render();window.scrollTo({top:0})}
+const goGymet=()=>goPage('gymet');
+window.addEventListener('popstate',()=>{if(ws)return;const v=PAGE_VIEW[location.pathname]||'landing',cur=Object.values(PAGE_VIEW).includes(uiView)?uiView:'landing';if(v===cur)return;uiView=v;render();window.scrollTo({top:0})});
 const PLAN_CARDS=[
   {name:'پایه',badge:'ماه اول رایگان',desc:'همه چیزهایی که هر روز لازم داری.',items:['پنل آماده برای نوع کسب‌وکارت','فروش، سفارش، نوبت و مشتری','کارهای تیم با یادآوری','هزینه‌ها، حقوق و انبار ساده'],cta:'<button class="btn ghost" data-create="1">یک ماه رایگان امتحان کن</button>'},
   {name:'Pro',badge:'مدیریت تخصصی',hot:1,desc:'ابزارهای تخصصی صنف تو، برای وقتی که می‌خواهی سود را دقیق کنترل کنی.',items:['چند کسب‌وکار با یک حساب: مثلاً کافه و سالن، هر کدام با پنل خودش','کاست کنترل کافه و رستوران: دستور تهیه، بهای تمام‌شده و درصد فود کاست هر آیتم','هشدار وقتی هزینه مواد از سقف بالاتر برود','خرید مواد اولیه و انبار که با هر فروش خودش کم می‌شود','سالن زیبایی و کلینیک: مواد مصرفی هر خدمت که با هر نوبت انجام‌شده از انبار کم می‌شود','نمایشگاه ماشین: سود واقعی هر ماشین بعد از خواب سرمایه و سهم فروشنده','طلافروشی: سود واقعی هر فاکتور، جدا از سود نوسان نرخ طلا'],cta:'<span class="small muted">از داخل پنل با دکمه «ارتقا» فعال می‌شود.</span>'},
@@ -2753,7 +2756,7 @@ smarto.readOnly=()=>previewing();
 function previewing(){if(!ws||ws.example||!me||!myUid)return false;const mine=state.people.find(p=>p.uid===myUid);return !!mine&&me.id!==mine.id}
 function render(){
   if(!ws){renderWs();document.getElementById('nav').innerHTML='';const v=document.getElementById('view');const keep=saveForms();if((uiView==='create'||uiView==='need')&&db&&!myUid){loginStep.next=uiView;uiView='login'}
-    v.dataset.k='create|'+uiView;v.classList.toggle('wide',!ws&&!['create','need','needDone','login','account','admin'].includes(uiView));v.innerHTML=uiView==='create'?scrCreate():uiView==='need'?scrNeed():uiView==='needDone'?scrNeedDone():uiView==='login'?scrLogin():uiView==='account'?scrAccount():uiView==='admin'?scrAdmin():uiView==='gymet'?scrGymet():scrLanding();if(keep.__s==='create|'+uiView)restoreForms(keep);return}
+    v.dataset.k='create|'+uiView;v.classList.toggle('wide',!ws&&!['create','need','needDone','login','account','admin'].includes(uiView));v.innerHTML=uiView==='create'?scrCreate():uiView==='need'?scrNeed():uiView==='needDone'?scrNeedDone():uiView==='login'?scrLogin():uiView==='account'?scrAccount():uiView==='admin'?scrAdmin():uiView==='gymet'?scrGymet():uiView==='sahel'?scrSahel():scrLanding();if(keep.__s==='create|'+uiView)restoreForms(keep);return}
   const mine=myUid?state.people.find(p=>p.uid===myUid):null;
   if(!me){if(canPreview()){const saved=ls.get('actingAs:'+ws.id);me=person(saved)||mine||state.people.find(p=>p.role==='gm')||state.people.find(p=>p.role==='owner')||state.people[0]||null}else me=mine||null}
   else me=canPreview()?(person(me.id)||me):(mine||null);
@@ -2818,7 +2821,9 @@ V.addEventListener('click',async e=>{
     const ok=await write(()=>db.doc('workspaces/'+d.admdel).delete(),'پنل حذف شد');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===d.admdel);if(w){w.deleted=true;w.deletedAt=Date.now()}render()}return}
   if(d.admundel){const ok=await write(()=>db.doc('workspaces/'+d.admundel).update({deletedAt:null,deletedBy:null}),'پنل برگشت');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===d.admundel);if(w)w.deleted=false;render()}return}
   if(d.gymet){goGymet();return}
-  if(d.landing){if(location.pathname==='/gymet')history.pushState(null,'','/');uiView='landing';render();window.scrollTo({top:0});return}
+  if(d.sahel){goPage('sahel');return}
+  if(d.sahelagain){sahelDone=null;render();return}
+  if(d.landing){if(PAGE_VIEW[location.pathname])history.pushState(null,'','/');uiView='landing';render();window.scrollTo({top:0});return}
   if(d.need){needJob=d.need==='factory'?'کارخانه':'';if(!myUid){needLogin('need');return}uiView='need';render();if(needJob){const j=document.getElementById('nd-job');if(j&&!j.value)j.value=needJob}window.scrollTo({top:0});return}
   if(d.planstatus){const [id,st]=d.planstatus.split('|');const pl=readPlan(id);try{await db.doc('requests/'+id).update({status:st,...(pl?{plan:pl}:{}),updatedAt:Date.now()});toast(st==='رد شد'?'درخواست رد شد':'وضعیت ذخیره شد')}catch(e){toast('ذخیره نشد')}return}
   if(d.approve){await approveRequest(d.approve);return}
@@ -2962,6 +2967,7 @@ V.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.reqbox)
 V.addEventListener('input',e=>{if(e.target.id==='sms-text'){ui.smsText=e.target.value;ui.smsSegFor=ui.smsSeg&&clubSegments([])[ui.smsSeg]?ui.smsSeg:'bday';return}if(e.target.id==='admq'){ui.admQ=e.target.value;render();const i=document.getElementById('admq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}else if(e.target.id==='q'){ui.q=e.target.value;render()}else if(e.target.id==='ap-phone'||e.target.id==='ap-client'){apptLookup(e.target.id)}else if(e.target.id&&e.target.id.startsWith('gs-')){const b=document.getElementById('gs-sum');if(b)b.innerHTML=goldSumHtml(readGoldForm())}});
 V.addEventListener('submit',async e=>{
   const f=e.target.closest('form.f');if(!f)return;e.preventDefault();
+  if(f.dataset.form==='sahelreg'){sahelSubmit(f);return}
   if(f.dataset.form==='need'){const fd=new FormData(f);const r={};['job','name','owner','city','branches','staff','pain','repeat','privacy','phone'].forEach(k=>r[k]=String(fd.get(k)||'').trim());['income','roles','channels','daily','now','extra'].forEach(k=>r[k]=fd.getAll(k).map(String));
     r.suggest=needSuggest(r);r.uid=myUid||'';r.createdAt=Date.now();r.status='در انتظار بررسی';r.plan=draftPlan(r);needResult=r;
     if(db){try{await db.collection('requests').add(r)}catch(err){}}
@@ -3151,7 +3157,7 @@ render();
   subscribeAccountData();
   db.collection('jobtypes').onSnapshot(snap=>{jobTypes=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));if(!ws)render()},()=>{});
   db.collection('workspaces').onSnapshot(snap=>{workspaces=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0)||(a.createdAt||0)-(b.createdAt||0));
-    if(wsFirst){wsFirst=false;const last=uiView!=='gymet'&&workspaces.find(x=>x.id===ls.get('ws'));if(last){openWs(last);return}}
+    if(wsFirst){wsFirst=false;const last=!PAGE_VIEW[location.pathname]&&workspaces.find(x=>x.id===ls.get('ws'));if(last){openWs(last);return}}
     if(ws){const w=workspaces.find(x=>x.id===ws.id);if(w)ws=w;else if(!ws.creating){closeWs();return}renderWs()}else render()},()=>{toast('خطا در خواندن داده‌ها')});
 })();
 async function afterLogin(){
