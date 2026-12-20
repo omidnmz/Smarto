@@ -1485,6 +1485,13 @@ test('private demos open only from their link and cannot be changed', { skip: !D
   // The admin sees it and removes it with its records.
   assert.ok((await admin.call('GET', '/api/admin/overview')).body.workspaces.find((x) => x.id === id).unlisted);
   assert.equal((await admin.call('DELETE', `/api/admin/demo?id=${id}`)).status, 200);
+  // A hidden template sample (Kish real estate) is a demo source but is itself not listed.
+  assert.ok(!(await anon.get('workspaces')).body.docs.some((x) => x.id === 'realestatekish'));
+  const k = await admin.call('POST', '/api/admin/demo', { from: 'realestatekish', name: 'املاک کیش' });
+  assert.equal(k.status, 200);
+  const kd = (await anon.call('GET', `/api/demo/${k.body.id}`)).body.data;
+  assert.equal(kd.template, undefined);
+  assert.ok((await anon.get(`workspaces/${k.body.id}/listings`)).body.docs.some((x) => x.data.region === 'میرمهنا'));
   assert.equal((await anon.call('GET', `/api/demo/${id}`)).status, 404);
   assert.equal((await admin.get(`workspaces/${id}/listings`)).body.docs?.length || 0, 0);
 });

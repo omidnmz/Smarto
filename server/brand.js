@@ -55,10 +55,12 @@ export function brandRoutes(app) {
     const name = String(b.name || '').trim().slice(0, 80);
     if (!name) bad('bad_name');
     const src = (await q(`select data from docs where path=$1`, [`workspaces/${from}`])).rows[0]?.data;
-    if (!src || !src.example || src.unlisted) bad('bad_sample');
+    // Any public sample, or a hidden template sample (seed/samples.json, e.g. a real-estate office in Kish).
+    if (!src || !src.example || (src.unlisted && !src.template)) bad('bad_sample');
     const look = cleanBrand({ logo: b.logo ?? '', brandColor: b.brandColor ?? '' });
     const id = 'd' + newId(16);
-    const ws = { ...src, name, unlisted: true, demoFor: name, createdAt: Date.now(), logo: look.logo, brandColor: look.brandColor };
+    const { template, ...base } = src;
+    const ws = { ...base, name, unlisted: true, demoFor: name, createdAt: Date.now(), logo: look.logo, brandColor: look.brandColor };
     if (!ws.plan || ws.plan === 'basic') ws.plan = 'vip'; // a demo shows everything the panel can do
     delete ws.page;
     const client = await pool.connect();
@@ -86,11 +88,12 @@ export function brandRoutes(app) {
 
   // Removes a private demo and its records.
   app.delete('/api/admin/demo', async (req) => {
+    // Template samples are reloaded from the seed file; only demos made here are removed.
     need(req);
     const id = String(req.query.id || '');
     if (!DEMO_ID.test(id)) bad('bad_id');
     const row = (await q(`select data from docs where path=$1`, [`workspaces/${id}`])).rows[0];
-    if (!row || !row.data.unlisted) throw new AccessError(404, 'not_found');
+    if (!row || !row.data.unlisted || row.data.template) throw new AccessError(404, 'not_found');
     await q(`delete from docs where path=$1 or path like $2`, [`workspaces/${id}`, `workspaces/${id}/%`]);
     bus.emit('change', 'workspaces');
     await adminLog(req.user, 'demo_delete', id);

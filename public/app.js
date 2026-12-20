@@ -1715,8 +1715,8 @@ async function loadAdmLog(){if(!amOwner||admLogBusy)return;admLogBusy=true;try{a
 async function loadMetrics(){if(admMetBusy)return;admMetBusy=true;try{admMet=await smarto.admin.metrics(ui.admDays||30)}catch(e){toast('آمار خوانده نشد')}admMetBusy=false;if(uiView==='admin'&&!ws)render()}
 // Private demos: a copy of a sample under a prospect's name and logo, opened only from its link.
 function demoCard(){
-  const samples=adm.workspaces.filter(w=>w.example&&!w.unlisted&&!w.deleted).sort((a,b)=>String(a.typeLabel||a.name).localeCompare(String(b.typeLabel||b.name),'fa'));
-  const demos=adm.workspaces.filter(w=>w.unlisted).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  const samples=adm.workspaces.filter(w=>w.example&&(!w.unlisted||w.template)&&!w.deleted).sort((a,b)=>String(a.typeLabel||a.name).localeCompare(String(b.typeLabel||b.name),'fa'));
+  const demos=adm.workspaces.filter(w=>w.unlisted&&!w.template).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   const made=ui.admDemo;
   return `<section class="card"><h3>دموی خصوصی برای مشتری</h3>
     <p class="small muted" style="margin:0">یک کپی از نمونه با نام و لوگوی کسب‌وکار مشتری. در سایت دیده نمی‌شود و فقط با لینکش باز می‌شود. مشتری همه بخش‌ها را می‌بیند، ولی نمی‌تواند چیزی ثبت کند.</p>
@@ -2394,7 +2394,7 @@ function heroMock(){
 }
 function scrLanding(){
   const mine=workspaces.filter(w=>w._access==='owner'||w._access==='member');
-  const demos=workspaces.filter(w=>w.example);
+  const demos=workspaces.filter(w=>w.example&&!w.unlisted);
   const others=amOwner?workspaces.filter(w=>w._access==='admin'):[];
   const types=Object.keys(TEMPLATES);
   const demoOf=t=>demos.find(w=>w.type===t);
@@ -2703,7 +2703,7 @@ function firstStepsCard(){
   if(!ws||ws.example||ws.setupHidden||!me||!['owner','gm'].includes(me.role)||ui.screen==='settings')return '';
   const steps=firstSteps(), done=steps.filter(x=>x[2]()).length;
   if(done===steps.length)return '';
-  const sample=workspaces.find(w=>w.example&&w.type===ws.type);
+  const sample=workspaces.find(w=>w.example&&!w.unlisted&&w.type===ws.type);
   return `<section class="card" style="border:1px solid var(--accent,#0d7a5f)"><div class="row"><h3>قدم‌های اول</h3><span class="small muted">${fmtN(done)} از ${fmtN(steps.length)}</span></div>
     <div class="meter" aria-label="پیشرفت"><i style="width:${Math.round(done/steps.length*100)}%"></i></div>
     <ul class="list">${steps.map(([k,l,ok,go])=>{const d=ok();return `<li class="${d?'done':''}"><span aria-hidden="true">${d?'✅':'⬜️'}</span><span class="grow">${l}</span>${d?'':`<button class="chip" data-go="${go}">برو</button>`}</li>`}).join('')}</ul>
