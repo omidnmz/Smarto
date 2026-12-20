@@ -306,6 +306,13 @@ body:has(main.wide) .top-in{max-width:1080px}
 .s-soon{display:inline-block;margin-top:6px;background:rgb(255 201 74 / .16);color:var(--s-sun);border:1px solid rgb(255 201 74 / .45);border-radius:99px;padding:4px 14px;font-weight:700;font-size:.88rem}
 @media (min-width:820px){.s-hero{grid-template-columns:1.3fr .9fr;padding:46px 44px}.s-hero::before{width:300px;height:300px;top:-120px;left:-90px}.s-live{grid-template-columns:1fr 1fr}.s-done{grid-template-columns:1.2fr 1fr}.s-reg{padding:22px 10px 8px}}
 @media (prefers-reduced-motion:reduce){.s-phone{transform:none}}
+.s-spons{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.s-slot{border:1.5px dashed var(--line);border-radius:16px;padding:14px;display:grid;gap:2px;align-content:start;background:var(--surface)}
+.s-slot b{font-weight:800}.s-slot>span:last-child{font-size:.82rem;color:var(--muted)}
+.s-slot-n{justify-self:start;font-size:.72rem;font-weight:700;color:var(--s-ink);background:var(--s-soft);border-radius:99px;padding:0 10px}
+.s-slot.host,.s-slot.main{border-color:var(--s-sun);border-style:solid}
+.s-slot.main{background:var(--s-navy);color:#fff}.s-slot.main>span:last-child{color:#c9d6e0}.s-slot.main .s-slot-n{background:var(--s-sun);color:var(--s-navy)}
+@media (min-width:820px){.s-spons{grid-template-columns:repeat(3,minmax(0,1fr))}}
 /* Sahel Cup tile among the live samples */
 .tile.s-tile{background:var(--s-navy);border-color:#1d3a50;color:#fff;position:relative;overflow:hidden}
 .tile.s-tile::after{content:"";position:absolute;width:90px;height:90px;border-radius:50%;background:var(--s-sun);opacity:.18;left:-34px;top:-44px;pointer-events:none}

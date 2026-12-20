@@ -40,6 +40,15 @@ const SAHEL_APP=[
 // Sample data, shown with a "نمونه" label.
 const SAHEL_RANK=[['کیش','۲٬۴۸۰',92,'#D6401B'],['بوشهر','۲٬۱۱۵',78,'#0B7A7C'],['رامسر','۱٬۸۹۰',70,'#0E2233'],['بندرعباس','۱٬۶۰۵',59,'#B7791F']];
 const SAHEL_BRACKET={semis:[[['کیش','6'],['چابهار','3']],[['بوشهر','4'],['رامسر','6']]],final:[['کیش',''],['رامسر','']]};
+// Host and sponsor tiers: empty slots until agreements are signed.
+const SAHEL_SLOTS=[
+  ['میزبان رسمی','۱ جایگاه','مرحلهٔ نهایی و آکادمی در مجموعهٔ میزبان','host'],
+  ['اسپانسر اصلی','۱ جایگاه','نام کنار نام تورنمنت، لوگو روی همهٔ صفحه‌ها و زمین فینال','main'],
+  ['اسپانسر طلایی','۲ تا ۳ جایگاه','لوگو در اپ و زمین فینال، اسپانسر یک سری محتوا',''],
+  ['اسپانسر نقره‌ای','۴ تا ۶ جایگاه','لوگو در صفحهٔ اسپانسرها و کد تخفیف برای بازیکن‌ها',''],
+  ['اسپانسر شهر','یکی در هر شهر','دیده شدن در رقابت شهرها و محتوای همان شهر',''],
+  ['همکار تجهیزات','بدون محدودیت','توپ، راکت یا لباس رسمی؛ فروش در فروشگاه اپ',''],
+];
 let sahelDone=null;
 
 function sahelLeft(){
@@ -141,6 +150,8 @@ function scrSahel(){
     </div></section>
   <section class="lsec" id="s-reg"><div class="sec-head"><span class="eyebrow s-eb">ثبت‌نام تیم</span><h2>تیمت را بساز</h2><p class="muted">ثبت‌نام را امتحان کن و کارت استوری تیمت را ببین.</p></div>
     <div class="card s-reg">${sahelRegForm()}</div></section>
+  <section class="lsec" id="s-spons"><div class="sec-head"><span class="eyebrow s-eb">میزبان و اسپانسرها</span><h2>کنار ساحل‌کاپ دیده شو</h2><p class="muted">نام و لوگوی میزبان و اسپانسرها در همهٔ صفحه‌های اپ، زمین فینال و محتوای طول سال دیده می‌شود. جایگاه‌ها هنوز خالی‌اند.</p></div>
+    <div class="s-spons">${SAHEL_SLOTS.map(([t,n,d,cls])=>`<div class="s-slot ${cls}"><span class="s-slot-n">${n}</span><b>${t}</b><span>${d}</span></div>`).join('')}</div></section>
   <section class="cta-band s-band"><h2>زمین، باشگاه یا برند ورزشی هستی؟</h2><p>میزبان، همکار یا اسپانسر ساحل‌کاپ شو و یک سال کنار بازیکن‌ها دیده شو.</p><span class="s-soon">فرم همکاری به‌زودی همین‌جا باز می‌شود</span></section>
   <p class="small muted" style="text-align:center;margin:0">طراحی و ساخت: مدیرت</p>`;
 }
