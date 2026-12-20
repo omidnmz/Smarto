@@ -217,3 +217,99 @@ body:has(main.wide) .top-in{max-width:1080px}
 .swatches{display:flex;flex-wrap:wrap;gap:8px}
 .swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
 .swatch[aria-pressed="true"]{box-shadow:0 0 0 2px var(--fg)}
+/* Sahel Cup: our beach tennis tournament platform. Sea, sun and sand: navy, sun yellow, teal and coral on cream. */
+:root{--s-navy:#0E2233;--s-sun:#FFC94A;--s-teal:#0B7A7C;--s-coral:#D6401B;--s-sand:#F6EFE4;--s-ink:#0B7A7C;--s-soft:#dcefee}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-ink:#FFC94A;--s-soft:#2c2a1a}}
+:root[data-theme="dark"]{--s-ink:#FFC94A;--s-soft:#2c2a1a}
+.s-mark{position:relative;flex:none;width:36px;height:36px;border-radius:50%;overflow:hidden;background:var(--s-navy);display:block}
+.s-mark i{position:absolute;width:50%;height:50%;border-radius:50%;background:var(--s-sun);top:17%;left:25%}
+.s-mark b{position:absolute;inset:auto 0 0;height:33%;background:var(--s-teal)}
+.s-mark.sm{width:26px;height:26px}
+.s-hero,.s-band{position:relative;overflow:hidden;border-radius:22px;color:#fff;background:var(--s-navy)}
+.s-hero::before{content:"";position:absolute;width:190px;height:190px;border-radius:50%;background:var(--s-sun);top:-110px;left:-90px;opacity:.95}
+.s-hero::after{content:"";position:absolute;inset:auto -10% -90px;height:200px;border-radius:50% 50% 0 0;background:var(--s-teal);opacity:.5}
+.s-hero>*{position:relative;z-index:1}
+.s-hero{padding:28px 20px;display:grid;gap:26px}
+.s-hero-t{display:grid;align-content:center}
+.s-hero .eyebrow{color:#fff;background:rgb(255 255 255 / .12);border:1px solid rgb(255 255 255 / .22);justify-self:start}
+.s-hero h1{font-size:clamp(1.75rem,6vw,2.8rem);font-weight:900;line-height:1.3;margin:10px 0 8px}
+.s-hero h1 em{font-style:normal;color:var(--s-sun)}
+.s-hero p{margin:0 0 16px;color:#d5e0e8;max-width:34em}
+.s-cd{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:360px}
+.s-cd-c{background:#fff;color:var(--s-navy);border-radius:16px;padding:8px 0;text-align:center;display:grid}
+.s-cd-c b{font-size:1.6rem;font-weight:900;line-height:1.2;font-variant-numeric:tabular-nums}
+.s-cd-c span{font-size:.72rem;font-weight:700;color:#5A6875}
+.s-cd-c.hot{background:var(--s-coral);color:#fff}.s-cd-c.hot span{color:#fff}
+.s-note{font-size:.78rem;color:#b9c8d3;margin-top:6px}
+.s-cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.btn.s-btn{background:var(--s-sun);color:var(--s-navy);text-decoration:none;display:inline-block;text-align:center;box-shadow:0 8px 24px rgb(255 201 74 / .25)}
+.btn.s-ghost{background:transparent;color:#fff;border:1.5px solid rgb(255 255 255 / .55);text-decoration:none;display:inline-block}
+.btn.s-ghost2{color:var(--s-ink);border-color:var(--s-ink);justify-self:start}
+/* phone sample of the app's home screen */
+.s-phone{justify-self:center;width:250px;border-radius:34px;padding:7px;background:#05101a;box-shadow:0 30px 60px rgb(0 0 0 / .45),0 0 0 1px rgb(255 201 74 / .3);transform:rotate(-3deg)}
+.s-scr{background:var(--s-sand);color:var(--s-navy);border-radius:28px;overflow:hidden;padding:12px 10px 10px;display:grid;gap:9px;font-size:.7rem;line-height:1.5}
+.s-ph-top{display:flex;align-items:center;gap:7px}.s-ph-top b{display:block;font-size:.9rem;font-weight:900;line-height:1.1}.s-ph-top small{color:#5A6875;font-size:.6rem}
+.s-ph-hero{background:var(--s-navy);color:#fff;border-radius:18px;padding:11px;display:grid;gap:5px;position:relative;overflow:hidden}
+.s-ph-hero::before{content:"";position:absolute;width:90px;height:90px;border-radius:50%;background:var(--s-sun);left:-30px;top:-34px}
+.s-ph-hero>*{position:relative}
+.s-ph-hero small{font-size:.58rem;opacity:.85}.s-ph-hero b{font-size:.92rem;font-weight:900;line-height:1.35}
+.s-ph-cd{display:flex;gap:5px}.s-ph-cd span{flex:1;background:#fff;color:var(--s-navy);border-radius:9px;text-align:center;font-weight:900;font-size:.85rem;line-height:1.3;padding:3px 0}
+.s-ph-cd span.hot{background:var(--s-coral);color:#fff}.s-ph-cd i{display:block;font-style:normal;font-size:.5rem;font-weight:700;opacity:.75}
+.s-ph-btn{background:var(--s-sun);color:var(--s-navy);border-radius:10px;text-align:center;font-weight:800;padding:4px 0;margin-top:2px}
+.s-ph-2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.s-ph-2 span{background:#fff;border:1px solid #EADFCD;border-radius:12px;padding:6px;display:flex;align-items:center;gap:5px;font-weight:800}
+.s-ph-2 i{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;color:#fff}.s-ph-2 i.t{background:var(--s-teal)}.s-ph-2 i.c{background:var(--s-coral)}
+.s-ph-2 svg,.s-ph-nav svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.s-ph-list{background:#fff;border:1px solid #EADFCD;border-radius:14px;padding:6px 9px;display:grid;gap:4px}
+.s-ph-list>div{display:flex;align-items:center;gap:6px;font-weight:700}.s-ph-list em{flex:1;font-style:normal}
+.s-ph-list u,.s-rank u{display:block;height:4px;border-radius:4px;background:#F1E9DC;overflow:hidden;margin-top:2px}.s-ph-list s,.s-rank s{display:block;height:100%;border-radius:4px}
+.s-ph-nav{display:flex;justify-content:space-around;background:var(--s-navy);border-radius:14px;padding:7px 0;color:#B7C4CF}.s-ph-nav .on{color:var(--s-sun)}
+.s-ph-nav svg{width:16px;height:16px}
+/* sections */
+.s-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.s-fact{display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.s-fact b{display:block;font-weight:800}.s-fact span:not(.s-i){font-size:.82rem;color:var(--muted)}
+.s-i{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--s-soft);color:var(--s-ink)}
+.s-i svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.eyebrow.s-eb{color:var(--s-ink);background:var(--s-soft)}
+.s-steps li::before{background:var(--s-sun);color:var(--s-navy)}
+.s-feat h3{margin:4px 0 0}.pill.s-tag{justify-self:start;background:var(--s-soft);color:var(--s-ink);font-weight:700}
+.s-app{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.s-app-i{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:4px;align-content:start}
+.s-app-i b{font-weight:800}.s-app-i>span:last-child{font-size:.84rem;color:var(--muted)}
+.s-app-i.mid{background:var(--s-navy);border-color:var(--s-navy);color:#fff}.s-app-i.mid>span:last-child{color:#c9d6e0}.s-app-i.mid .s-i{background:var(--s-sun);color:var(--s-navy)}
+.s-live{display:grid;gap:12px}
+.s-rank{display:flex;align-items:center;gap:10px}.s-rank .n{width:16px;font-weight:900;color:var(--muted)}
+.s-rank .av{width:34px;height:34px;border-radius:11px;display:grid;place-items:center;color:#fff;font-weight:900;flex:none}
+.s-rank>div{flex:1;min-width:0}.s-rank .p{font-weight:900;text-align:left;line-height:1.2}.s-rank .p small{display:block;font-size:.66rem;font-weight:700;color:var(--muted)}
+.s-rank u{background:var(--surface-2)}
+.s-br{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:center}
+.s-col{display:grid;gap:10px}.s-col small{color:var(--muted);font-weight:700}
+.s-match{border:1px solid var(--line);border-radius:12px;overflow:hidden;position:relative}
+.s-match.fin{border-color:var(--s-coral);padding-top:18px}
+.s-team{display:flex;justify-content:space-between;padding:6px 10px;font-size:.88rem}.s-team+.s-team{border-top:1px solid var(--line)}
+.s-team.win{font-weight:800;background:var(--s-soft)}.s-team b{font-variant-numeric:tabular-nums}
+.s-live-dot{position:absolute;top:-1px;left:-1px;background:var(--s-coral);color:#fff;font-size:.64rem;font-weight:800;padding:0 8px;border-radius:0 0 8px 0}
+.s-reg{padding:18px 4px 4px}
+.s-form fieldset{border:1px solid var(--line);border-radius:12px;padding:6px 12px 12px;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.s-form legend{font-size:.82rem;font-weight:800;padding:0 6px}
+.s-err{color:var(--bad);margin:0}
+.s-done{display:grid;gap:18px;padding:0 14px 14px;align-items:center}.s-done h3{margin:8px 0 6px;font-size:1.2rem}.s-done p{margin:0 0 12px}
+.s-story{justify-self:center;width:220px;aspect-ratio:9/16;border-radius:24px;padding:16px;display:grid;grid-template-rows:auto 1fr auto auto;gap:8px;color:#fff;position:relative;overflow:hidden;background:var(--s-navy)}
+.s-story::before{content:"";position:absolute;width:200px;height:200px;border-radius:50%;background:var(--s-sun);top:-80px;right:-70px}
+.s-story::after{content:"";position:absolute;inset:auto -20% -50px;height:130px;border-radius:50% 50% 0 0;background:var(--s-teal)}
+.s-story>*{position:relative;z-index:1}
+.s-story-top{display:flex;align-items:center;gap:6px;font-size:.72rem;font-weight:800}
+.s-story-mid{align-self:center;display:grid}.s-story-mid small{font-size:.85rem;opacity:.9}.s-story-mid b{font-size:1.7rem;font-weight:900;line-height:1.3;color:var(--s-sun);overflow-wrap:anywhere}
+.s-story-p{font-size:.78rem;font-weight:700}.s-story-ft{font-size:.7rem;background:rgb(14 34 51 / .55);border-radius:99px;padding:2px 10px;justify-self:start}
+.s-band{background:linear-gradient(135deg,var(--s-navy),#123a4c)}
+.s-soon{display:inline-block;margin-top:6px;background:rgb(255 201 74 / .16);color:var(--s-sun);border:1px solid rgb(255 201 74 / .45);border-radius:99px;padding:4px 14px;font-weight:700;font-size:.88rem}
+@media (min-width:820px){.s-hero{grid-template-columns:1.3fr .9fr;padding:46px 44px}.s-hero::before{width:300px;height:300px;top:-120px;left:-90px}.s-live{grid-template-columns:1fr 1fr}.s-done{grid-template-columns:1.2fr 1fr}.s-reg{padding:22px 10px 8px}}
+@media (prefers-reduced-motion:reduce){.s-phone{transform:none}}
+/* Sahel Cup tile among the live samples */
+.tile.s-tile{background:var(--s-navy);border-color:#1d3a50;color:#fff;position:relative;overflow:hidden}
+.tile.s-tile::after{content:"";position:absolute;width:90px;height:90px;border-radius:50%;background:var(--s-sun);opacity:.18;left:-34px;top:-44px;pointer-events:none}
+.tile.s-tile:hover{border-color:var(--s-sun);box-shadow:0 10px 24px rgb(255 201 74 / .18)}
+.tile.s-tile .m{color:#c9d6e0}
+.ti.s-ti,:root .ti.s-ti{background:rgb(255 201 74 / .16);color:var(--s-sun)}
+.pill.s-pill{background:var(--s-sun);color:var(--s-navy);font-weight:700}
