@@ -2,6 +2,7 @@ import { q } from './db.js';
 import { PRO_COLS, isPaid } from './costs.js';
 import { assertActive, isExpired, TRIAL_DAYS } from './subscription.js';
 import { cleanPage } from './public.js';
+import { cleanBrand } from './brand.js';
 
 // Collections a workspace may hold (union of every business template).
 export const WS_COLS = new Set([
@@ -135,19 +136,21 @@ export async function checkWrite(ctx, p, op, data) {
   if (p.segs.length <= 2) {
     if (op === 'add') {
       if (data && 'page' in data) data = { ...data, page: await cleanPage(data.page, null, null, admin) };
+      data = cleanBrand(data);
       if (admin) return data;
       const owned = await assertCanAddPanel(ctx.user);
       // Only the platform admin chooses a panel's plan, its dates and its paid period.
-      const { example, order, legacy, plan, smsQuota, paidUntil, createdAt, deletedAt, deletedBy, ...rest } = data || {};
+      const { example, unlisted, demoFor, order, legacy, plan, smsQuota, paidUntil, createdAt, deletedAt, deletedBy, ...rest } = data || {};
       return { ...rest, ownerUid: ctx.user.id, ...(await trialStart(ctx.user, owned)) };
     }
     const a = await wsAccess(ctx, p.wsId);
     if (!a.ws) throw new AccessError(404, 'not_found');
     if (!(a.owner || (a.write && a.role === 'gm'))) deny();
     if (data && 'page' in data) data = { ...data, page: await cleanPage(data.page, p.wsId, a.ws.page, admin) };
+    data = cleanBrand(data);
     if (!admin && data) {
       // The free month counts from createdAt, and the panel's type decides its collections.
-      const { example, order, legacy, ownerUid, plan, smsQuota, paidUntil, createdAt, type, deletedAt, deletedBy, ...rest } = data;
+      const { example, unlisted, demoFor, order, legacy, ownerUid, plan, smsQuota, paidUntil, createdAt, type, deletedAt, deletedBy, ...rest } = data;
       return rest;
     }
     return data;
@@ -215,9 +218,11 @@ async function trialStart(user, owned) {
 // SQL filter for listing the top-level workspaces collection.
 export async function workspaceFilter(ctx) {
   if (isAdmin(ctx.user)) return { sql: 'true', params: [] };
-  if (!ctx.user) return { sql: `(data->>'example')='true'`, params: [] };
+  // Private demos (unlisted samples) open only from their link, through /api/demo/:id.
+  const sample = `((data->>'example')='true' and coalesce(data->>'unlisted','false')<>'true')`;
+  if (!ctx.user) return { sql: sample, params: [] };
   return {
-    sql: `data->>'deletedAt' is null and ((data->>'example')='true' or data->>'ownerUid'=$U or id in (
+    sql: `data->>'deletedAt' is null and (${sample} or data->>'ownerUid'=$U or id in (
       select split_part(parent,'/',2) from docs where parent like 'workspaces/%/people' and data->>'uid'=$U))`,
     params: [ctx.user.id],
   };

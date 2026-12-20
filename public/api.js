@@ -175,6 +175,7 @@
       status: (ws) => call('GET', '/api/sms/status?ws=' + encodeURIComponent(ws)),
       send: (body) => call('POST', '/api/sms', body),
     },
+    demo: (id) => call('GET', '/api/demo/' + encodeURIComponent(id)),
     admin: {
       overview: () => call('GET', '/api/admin/overview'),
       metrics: (days) => call('GET', '/api/admin/metrics?days=' + (Number(days) || 30)),
@@ -184,6 +185,8 @@
       newInvite: (o) => call('POST', '/api/admin/invites', o),
       revokeInvite: (id) => call('DELETE', '/api/admin/invites?id=' + encodeURIComponent(id)),
       log: () => call('GET', '/api/admin/log'),
+      newDemo: (o) => call('POST', '/api/admin/demo', o),
+      delDemo: (id) => call('DELETE', '/api/admin/demo?id=' + encodeURIComponent(id)),
       totpVerify: (code) => call('POST', '/api/admin/totp/verify', { code }),
       totpSetup: () => call('POST', '/api/admin/totp/setup', {}),
       totpEnable: (code) => call('POST', '/api/admin/totp/enable', { code }),

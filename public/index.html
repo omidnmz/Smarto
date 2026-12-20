@@ -10,7 +10,7 @@
 </head>
 <body>
 <header class="top"><div class="top-in">
-  <div class="brand"><button id="back" class="lnk" hidden style="display:block;padding:0;font-size:.78rem">‹ کسب‌وکارهای من</button><span id="wsname">مدیرت</span><select id="wsSwitch" class="ws-switch" hidden aria-label="کسب‌وکار"></select><small id="today"></small></div>
+  <div class="brand-wrap"><img id="wslogo" class="ws-logo" alt="" hidden><div class="brand"><button id="back" class="lnk" hidden style="display:block;padding:0;font-size:.78rem">‹ کسب‌وکارهای من</button><span id="wsname">مدیرت</span><select id="wsSwitch" class="ws-switch" hidden aria-label="کسب‌وکار"></select><small id="today"></small></div></div>
   <div style="display:grid;gap:4px;justify-items:end">
     <div style="display:flex;gap:6px"><button id="clubBtn" class="chip" hidden>باشگاه مشتری</button><button id="gear" class="chip" hidden>تیم و تنظیمات</button><button id="acct" class="chip" hidden>ورود</button></div>
     <label class="who" for="who" id="whoWrap" hidden>نمایش برای <select id="who"></select></label>
@@ -20,6 +20,7 @@
 <nav class="bottom" aria-label="بخش‌ها"><div class="in" id="nav"></div></nav>
 <div class="toast" id="toast" hidden></div>
 <script src="/pow.js"></script>
+<script src="/brand.js"></script>
 <script src="/api.js"></script>
 <script src="/sahel.js"></script>
 <script src="/app.js"></script>

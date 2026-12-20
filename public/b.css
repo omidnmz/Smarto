@@ -37,3 +37,4 @@
 .badge a{color:var(--accent);text-decoration:none;font-weight:700}
 .pub .toast{bottom:calc(80px + env(safe-area-inset-bottom,0px))}
 .sample{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:8px 12px;font-size:.85rem}
+.pub-logo{width:64px;height:64px;object-fit:contain;border-radius:14px;background:var(--bg)}

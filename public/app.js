@@ -1713,6 +1713,23 @@ async function loadAdmInv(){if(!amOwner||admInvBusy)return;admInvBusy=true;try{a
 let admLog=null, admLogBusy=false;
 async function loadAdmLog(){if(!amOwner||admLogBusy)return;admLogBusy=true;try{admLog=(await smarto.admin.log()).items}catch(e){toast('گزارش خوانده نشد');admLog=[]}admLogBusy=false;if(uiView==='admin'&&!ws)render()}
 async function loadMetrics(){if(admMetBusy)return;admMetBusy=true;try{admMet=await smarto.admin.metrics(ui.admDays||30)}catch(e){toast('آمار خوانده نشد')}admMetBusy=false;if(uiView==='admin'&&!ws)render()}
+// Private demos: a copy of a sample under a prospect's name and logo, opened only from its link.
+function demoCard(){
+  const samples=adm.workspaces.filter(w=>w.example&&(!w.unlisted||w.template)&&!w.deleted).sort((a,b)=>String(a.typeLabel||a.name).localeCompare(String(b.typeLabel||b.name),'fa'));
+  const demos=adm.workspaces.filter(w=>w.unlisted&&!w.template).sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+  const made=ui.admDemo;
+  return `<section class="card"><h3>دموی خصوصی برای مشتری</h3>
+    <p class="small muted" style="margin:0">یک کپی از نمونه با نام و لوگوی کسب‌وکار مشتری. در سایت دیده نمی‌شود و فقط با لینکش باز می‌شود. مشتری همه بخش‌ها را می‌بیند، ولی نمی‌تواند چیزی ثبت کند.</p>
+    <form class="f" data-form="admdemo" style="padding:0">
+      <label>از روی نمونه<select name="from" required>${samples.map(w=>`<option value="${w.id}">${esc(w.typeLabel||TYPE_LABEL[w.type]||'')} · ${esc(w.name)}</option>`).join('')}</select></label>
+      <label>نام کسب‌وکار مشتری<input name="name" required maxlength="80" placeholder="مثلاً املاک مرکزی کیش"></label>
+      <label class="full">لوگو (اختیاری)<input type="file" name="logo" accept="image/png,image/jpeg,image/webp"></label>
+      <button class="btn full">ساخت دمو</button></form>
+    ${made?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span>دموی ${esc(made.name)} ساخته شد.</span><span class="row" style="gap:6px"><a class="chip" href="/d/${made.id}" target="_blank" rel="noopener" style="text-decoration:none">باز کن</a><button class="chip" data-democopy="${made.id}">کپی لینک</button></span></div>`:''}
+    ${demos.length?`<ul class="list">${demos.map(w=>`<li><div class="grow"><div class="t">${esc(w.name)}</div><div class="m">${esc(w.typeLabel||TYPE_LABEL[w.type]||'')} · ساخته‌شده ${jd(tsDay(w.createdAt))}</div></div>
+      <a class="chip" href="/d/${w.id}" target="_blank" rel="noopener" style="text-decoration:none">باز کن</a><button class="chip" data-democopy="${w.id}">کپی لینک</button><button class="lnk del ${armed==='demodel/'+w.id?'armed':''}" data-demodel="${w.id}">${armed==='demodel/'+w.id?'حذف شود؟':'حذف'}</button></li>`).join('')}</ul>`:''}
+  </section>`;
+}
 async function loadAdmin(){if(!amOwner||admBusy)return;admBusy=true;try{adm=await smarto.admin.overview()}catch(e){toast('اطلاعات مدیریت خوانده نشد')}admBusy=false;if(uiView==='admin'&&!ws)render()}
 const tsDay=t=>t?iso(t):'';
 const ago=t=>t?rel(iso(t)):'هرگز';
@@ -1786,6 +1803,7 @@ function scrAdmin(){
     const pf=ui.admPlan||'همه';
     const list=real.filter(w=>(pf==='همه'||w.plan===pf)&&(!q||String(w.name||'').includes(q)||toEn(w.ownerPhone).includes(toEn(q)))).sort((a,b)=>(b.lastActive||0)-(a.lastActive||0));
     return head+search('جستجوی نام کسب‌وکار یا شماره مالک')+`<div class="chips">${[['همه','همه'],['basic','پایه'],['pro','Pro'],['vip','VIP']].map(([k,l])=>`<button class="chip" data-admplan="${k}" aria-pressed="${pf===k}">${l} (${fmtN(k==='همه'?real.length:real.filter(w=>w.plan===k).length)})</button>`).join('')}</div>
+      ${demoCard()}
       <section class="card"><div class="row"><h3>پنل‌ها</h3><span class="small muted">${fmtN(list.length)} پنل · به ترتیب آخرین فعالیت</span></div>${list.length?`<ul class="list">${list.slice(0,150).map(admWsRow).join('')}</ul>`:empty('پنلی پیدا نشد.')}</section>
       ${gone.length?`<section class="card"><div class="row"><h3>پنل‌های حذف‌شده</h3><span class="small muted">${fmtN(gone.length)} پنل</span></div><p class="small muted" style="margin:0">داده‌های پنل حذف‌شده نگه داشته می‌شود و فقط تو آن را می‌بینی.</p><ul class="list">${gone.map(w=>`<li class="done"><div class="grow"><div class="t">${esc(w.name||'بی‌نام')} <span class="small muted">${esc(w.typeLabel||TYPE_LABEL[w.type]||w.type||'')}</span></div><div class="m">${w.ownerPhone?'<span class="num">'+esc(w.ownerPhone)+'</span> · ':''}حذف ${ago(w.deletedAt)}</div></div><button class="chip" data-admundel="${w.id}">بازگرداندن</button></li>`).join('')}</ul></section>`:''}`;
   }
@@ -2378,7 +2396,7 @@ function heroMock(){
 }
 function scrLanding(){
   const mine=workspaces.filter(w=>w._access==='owner'||w._access==='member');
-  const demos=workspaces.filter(w=>w.example);
+  const demos=workspaces.filter(w=>w.example&&!w.unlisted);
   const others=amOwner?workspaces.filter(w=>w._access==='admin'):[];
   const types=Object.keys(TEMPLATES);
   const demoOf=t=>demos.find(w=>w.type===t);
@@ -2569,6 +2587,7 @@ function scrSettings(){
     <div class="small muted">نوع: ${esc(ws.typeLabel||t.label)}</div>
     <label class="small muted">چند نفره<select class="inline" data-wsteam="1" style="width:100%">${opts([['','انتخاب نشده'],...TEAM_SIZES],ws.teamSize||'')}</select></label>
     <div class="row" style="justify-content:flex-start;gap:8px"><span class="small muted">پلن:</span>${amOwner?`<select class="inline" data-wsplan="1">${opts(Object.entries(PLANS),planOf(ws))}</select>`:planPill(ws)}${!amOwner&&!isPaid()&&(ws.type==='cafe'||ws.type==='restaurant')&&me.role==='owner'?'<button class="chip" data-go="cost">ارتقا و کاست کنترل</button>':''}</div></section>
+  ${lookCard()}
   ${pageCard()}
   <button class="card" data-gohist="1" style="text-align:start;cursor:pointer"><div class="row"><span class="t">تاریخچه تغییرات</span><span class="lnk">باز کن</span></div><div class="m">چه کسی، کی، چه چیزی را ثبت، عوض یا حذف کرد؛ و برگرداندن چیزهای حذف‌شده.</div></button>
   ${ws.example?'':`<section class="card"><h3>خروجی داده‌ها</h3><p class="small muted" style="margin:0">همه داده‌های این کسب‌وکار را دانلود کن: فایل اکسل با یک برگه برای هر بخش، یا فایل کامل برای نگه‌داری.</p>
@@ -2600,6 +2619,21 @@ function scrSettings(){
 // The business's public page: menu or services, contact, club sign-up; booking and ordering on Pro/VIP.
 const PAGE_BOOK=['salon','clinic','dental'], PAGE_ORDER=['cafe','restaurant','shop','retail'];
 const pageUrl=w=>location.origin+'/b/'+((w.page&&w.page.slug)||w.id);
+// The panel's own look: the business's logo (every plan) and its colour (Pro and VIP). The colour
+// is read from the logo when it is uploaded and can be changed; brand.js builds the other shades.
+const BRAND_SWATCHES=['#0d7a5f','#0f766e','#1d5fa8','#4338ca','#6d28d9','#be185d','#b42318','#c2410c','#a16207','#334155'];
+function lookCard(){
+  if(!(me.role==='owner'||me.role==='gm'))return '';
+  const paid=isPaid(), cur=ws.brandColor||'';
+  return `<section class="card"><h3>ظاهر پنل</h3>
+    <p class="small muted" style="margin:0">لوگوی کسب‌وکارت بالای پنل و روی صفحه عمومی دیده می‌شود.${paid?' رنگ پنل هم از روی لوگو انتخاب می‌شود و می‌توانی عوضش کنی.':''}</p>
+    <div class="row" style="justify-content:flex-start;gap:12px">${ws.logo?`<img class="logo-prev" src="${esc(ws.logo)}" alt="لوگو">`:'<div class="logo-prev" style="display:grid;place-items:center;color:var(--muted);font-size:.75rem">بدون لوگو</div>'}
+      <div style="display:grid;gap:6px"><label class="chip" style="cursor:pointer">${ws.logo?'عوض کردن لوگو':'انتخاب لوگو'}<input type="file" accept="image/png,image/jpeg,image/webp" data-logofile="1" hidden></label>${ws.logo?'<button class="lnk del" data-logodel="1" style="justify-self:start">حذف لوگو</button>':''}</div></div>
+    ${paid?`<div class="small muted">رنگ پنل</div><div class="swatches">${BRAND_SWATCHES.map(c=>`<button class="swatch" style="background:${c}" data-swatch="${c}" aria-pressed="${cur===c}" aria-label="رنگ ${c}"></button>`).join('')}<label class="swatch" style="background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red);display:block" title="رنگ دلخواه"><input type="color" data-brandcolor="1" value="${esc(cur||'#0d7a5f')}" style="opacity:0;width:100%;height:100%;border:0;padding:0;cursor:pointer"></label></div>
+      ${cur?'<button class="lnk" data-colordel="1" style="justify-self:start">برگشت به رنگ مدیرت</button>':''}`
+    :'<p class="small muted" style="margin:0">رنگ اختصاصی پنل در پلن Pro و VIP است.</p>'}
+  </section>`;
+}
 function pageCard(){
   if(!(me.role==='owner'||me.role==='gm')||BLD_TYPES.includes(ws.type))return '';
   const pg=ws.page||{}, paid=isPaid(), url=pageUrl(ws);
@@ -2672,13 +2706,13 @@ function firstStepsCard(){
   if(!ws||ws.example||ws.setupHidden||!me||!['owner','gm'].includes(me.role)||ui.screen==='settings')return '';
   const steps=firstSteps(), done=steps.filter(x=>x[2]()).length;
   if(done===steps.length)return '';
-  const sample=workspaces.find(w=>w.example&&w.type===ws.type);
+  const sample=workspaces.find(w=>w.example&&!w.unlisted&&w.type===ws.type);
   return `<section class="card" style="border:1px solid var(--accent,#0d7a5f)"><div class="row"><h3>قدم‌های اول</h3><span class="small muted">${fmtN(done)} از ${fmtN(steps.length)}</span></div>
     <div class="meter" aria-label="پیشرفت"><i style="width:${Math.round(done/steps.length*100)}%"></i></div>
     <ul class="list">${steps.map(([k,l,ok,go])=>{const d=ok();return `<li class="${d?'done':''}"><span aria-hidden="true">${d?'✅':'⬜️'}</span><span class="grow">${l}</span>${d?'':`<button class="chip" data-go="${go}">برو</button>`}</li>`}).join('')}</ul>
     <div class="row" style="gap:8px">${sample?`<button class="lnk" data-open="${sample.id}">ببین یک ${esc(TEMPLATES[ws.type]?TEMPLATES[ws.type].label:'نمونه')} پر شده چه شکلی است</button>`:'<span></span>'}<button class="lnk" data-hidesteps="1">بستن</button></div></section>`;
 }
-function closeWs(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];ws=null;me=null;ls.set('ws','');uiView='landing';resetState();render();window.scrollTo({top:0})}
+function closeWs(){unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];if(ws&&ws._demo&&location.pathname.startsWith('/d/'))history.pushState(null,'','/');ws=null;me=null;ls.set('ws','');uiView='landing';resetState();render();window.scrollTo({top:0})}
 
 // ---------- closing the till ----------
 // At the end of a day or shift the cashier counts the cash; the server works out what should be
@@ -2731,6 +2765,7 @@ const SCREENS={history:scrHistory,bdash:scrBDash,units:scrUnits,dues:scrDues,tic
 // ---------- render ----------
 // Owners, managers, the platform admin and anyone looking at a sample may view the panel as any role.
 function canPreview(){if(!ws)return false;if(ws.example||amOwner||(myUid&&ws.ownerUid===myUid))return true;const m=myUid&&state.people.find(p=>p.uid===myUid);return !!(m&&['owner','gm'].includes(m.role))}
+let appliedColor='';
 function renderWs(){
   document.getElementById('back').hidden=!ws;
   document.querySelector('nav.bottom').hidden=!ws;
@@ -2738,6 +2773,9 @@ function renderWs(){
   document.getElementById('gear').hidden=!(ws&&me&&['owner','gm'].includes(me.role));
   document.getElementById('clubBtn').hidden=!(ws&&me&&DESK.includes(me.role)&&!BLD_TYPES.includes(ws.type));
   document.getElementById('wsname').textContent=ws?ws.name:'مدیرت';
+  const lg=document.getElementById('wslogo'), src=ws&&ws.logo||'';
+  lg.hidden=!src;if((lg.getAttribute('src')||'')!==src){if(src)lg.src=src;else lg.removeAttribute('src')}
+  const col=ws&&planOf(ws)!=='basic'&&ws.brandColor||'';if(col!==appliedColor){appliedColor=col;smartoBrand.apply(col)}
   // Someone with more than one business switches between them from the panel's title.
   const sw=document.getElementById('wsSwitch'), mineWs=ws&&myUid?workspaces.filter(w=>(w._access==='owner'||w._access==='member')&&!w.example):[];
   const show=!!ws&&mineWs.some(w=>w.id===ws.id);
@@ -2771,7 +2809,7 @@ function render(){
   const keep=saveForms();
   const qf=document.activeElement&&document.activeElement.id==='q';
   v.dataset.k=ui.screen+'|'+me.id+'|'+ws.id;v.classList.remove('wide');
-  v.innerHTML=(previewing()?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>پنل را از نگاه ${esc(me.name)} می‌بینی. در این حالت چیزی ثبت یا عوض نمی‌شود.</span><button class="chip" data-unpreview="1">برگشت به خودم</button></div>`:'')+(ws.example&&!amOwner?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>این یک نمونه است و فقط برای تماشاست.</span><button class="chip" data-create="1">پنل خودم را بساز</button></div>`:'')+subBanner()+firstStepsCard()+SCREENS[ui.screen]();
+  v.innerHTML=(previewing()?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>پنل را از نگاه ${esc(me.name)} می‌بینی. در این حالت چیزی ثبت یا عوض نمی‌شود.</span><button class="chip" data-unpreview="1">برگشت به خودم</button></div>`:'')+(ws.unlisted&&!amOwner?`<div class="note">این پنل نمونه برای ${esc(ws.demoFor||ws.name)} آماده شده است. بخش‌ها را باز کن و از «نمایش برای» بالای صفحه نقش را عوض کن تا ببینی هر نفر در تیم چه می‌بیند. اینجا فقط برای تماشاست و چیزی ثبت نمی‌شود.</div>`:ws.example&&!amOwner?`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>این یک نمونه است و فقط برای تماشاست.</span><button class="chip" data-create="1">پنل خودم را بساز</button></div>`:'')+subBanner()+firstStepsCard()+SCREENS[ui.screen]();
   if(keep.__s===ui.screen+'|'+me.id+'|'+ws.id)restoreForms(keep);
   const gsum=document.getElementById('gs-sum');if(gsum)gsum.innerHTML=goldSumHtml(readGoldForm());
   if(qf){const q=document.getElementById('q');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}}
@@ -2790,6 +2828,11 @@ V.addEventListener('click',async e=>{
   const d=el.dataset;
   if(d.create){if(ws)closeWs();if(!myUid){needLogin('create');return}uiView='create';createTeam='2-5';render();window.scrollTo({top:0});return}
   if(d.login){needLogin(null);return}
+  if(d.swatch){await write(()=>db.doc('workspaces/'+ws.id).update({brandColor:d.swatch}),'رنگ پنل ذخیره شد');return}
+  if(d.colordel){await write(()=>db.doc('workspaces/'+ws.id).update({brandColor:''}),'رنگ مدیرت برگشت');return}
+  if(d.logodel){await write(()=>db.doc('workspaces/'+ws.id).update({logo:''}),'لوگو حذف شد');return}
+  if(d.demodel){if(armed!=='demodel/'+d.demodel){armed='demodel/'+d.demodel;render();return}armed=null;try{await smarto.admin.delDemo(d.demodel);toast('دمو حذف شد');adm=null;render()}catch(err){toast('حذف نشد')}return}
+  if(d.democopy){const url=location.origin+'/d/'+d.democopy;try{await navigator.clipboard.writeText(url);toast('لینک کپی شد')}catch(err){prompt('لینک دمو',url)}return}
   if(d.relogin){loginStep.sent=false;render();return}
   if(d.lgmode){const ph=document.getElementById('lg-phone');if(ph)loginStep.phone=ph.value.trim();loginStep.mode=d.lgmode;loginStep.sent=false;render();return}
   if(d.admpw){if(armed!=='admpw/'+d.admpw){armed='admpw/'+d.admpw;render();return}armed=null;try{const r=await smarto.admin.resetPassword(d.admpw);ui.admTemp={id:d.admpw,pw:r.password};render()}catch(e){toast('رمز موقت ساخته نشد')}return}
@@ -2945,6 +2988,10 @@ V.addEventListener('change',async e=>{
   if(el.dataset.wsrate){await write(()=>db.doc('workspaces/'+ws.id).update({goldRate:+el.value||0,goldRateDate:TODAY}),'نرخ طلا ذخیره شد');return}
   if(el.id==='gs-p'){const p=state.products.find(x=>x.id===el.value);if(p){const set=(id,v)=>{const i=document.getElementById(id);if(i)i.value=v};set('gs-name',p.name);set('gs-w',p.weight);set('gs-k',String(p.karat||750));set('gs-wage',p.wage??15)}const b=document.getElementById('gs-sum');if(b)b.innerHTML=goldSumHtml(readGoldForm());return}
   if(el.id&&el.id.startsWith('gs-')){const b=document.getElementById('gs-sum');if(b)b.innerHTML=goldSumHtml(readGoldForm());return}
+  if(el.dataset.logofile){const file=el.files&&el.files[0];if(!file)return;let r;try{r=await smartoBrand.readLogo(file)}catch(err){toast('این فایل تصویر خوانده نشد');return}
+    const up={logo:r.logo};if(isPaid()&&r.color)up.brandColor=r.color;
+    await write(()=>db.doc('workspaces/'+ws.id).update(up),up.brandColor?'لوگو و رنگ پنل ذخیره شد':'لوگو ذخیره شد');return}
+  if(el.dataset.brandcolor){await write(()=>db.doc('workspaces/'+ws.id).update({brandColor:el.value.toLowerCase()}),'رنگ پنل ذخیره شد');return}
   if(el.dataset.wsname){const nv=el.value.trim();if(nv)await write(()=>db.doc('workspaces/'+ws.id).update({name:nv}),'نام ذخیره شد');return}
   if(el.dataset.avail){await write(()=>D('menu/'+el.dataset.avail).update({available:el.checked,updatedAt:Date.now()}),el.checked?'موجود شد':'ناموجود شد');return}
   if(el.dataset.set&&el.dataset.set.startsWith('forders/')&&el.dataset.field==='pay'){const o=state.forders.find(x=>'forders/'+x.id===el.dataset.set);if(el.value==='نسیه'&&!(o&&o.customer)){toast('برای نسیه، سفارش را با نام مشتری ثبت کن');render();return}
@@ -2987,6 +3034,10 @@ V.addEventListener('submit',async e=>{
   if(f.dataset.form==='joinws'){const code=String(new FormData(f).get('code')||'');
     try{await smarto.acceptInvite(code);resetForm(f);await loadAccount();smarto.reconnect();subscribeAccountData();render();toast('به تیم پیوستی؛ پنل کسب‌وکار در فهرست تو اضافه شد')}
     catch(err){const c=err.code;toast(c==='bad_invite'?'کد دعوت درست نیست، استفاده شده یا منقضی شده است':c==='invite_phone'?'این کد برای شماره موبایل دیگری ساخته شده است':c==='already_joined'?'این عضو تیم قبلاً به حسابی وصل شده است':c==='too_many'||err.status===429?'چند دقیقه دیگر امتحان کن':'خطا، دوباره امتحان کن')}
+    return}
+  if(f.dataset.form==='admdemo'){const fd=new FormData(f), file=fd.get('logo'), name=String(fd.get('name')||'').trim();
+    let look={logo:'',color:''};if(file&&file.size){try{look=await smartoBrand.readLogo(file)}catch(err){toast('فایل لوگو خوانده نشد');return}}
+    try{const r=await smarto.admin.newDemo({from:String(fd.get('from')||''),name,logo:look.logo,brandColor:look.color});resetForm(f);ui.admDemo={id:r.id,name};adm=null;render()}catch(err){toast('دمو ساخته نشد')}
     return}
   if(f.dataset.form==='admcode'){const fd=new FormData(f), note=String(fd.get('note')||''), shared=ui.admShared!==false;
     try{const r=await smarto.admin.newInvite({note,shared,days:+toEn(String(fd.get('days')||'30'))||30,maxUses:+toEn(String(fd.get('maxUses')||''))||0});resetForm(f);ui.admCode={code:r.code,note,exp:r.expiresAt,shared};admInv=null;render()}catch(e){toast('کد ساخته نشد')}
@@ -3157,8 +3208,8 @@ render();
   subscribeAccountData();
   db.collection('jobtypes').onSnapshot(snap=>{jobTypes=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));if(!ws)render()},()=>{});
   db.collection('workspaces').onSnapshot(snap=>{workspaces=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0)||(a.createdAt||0)-(b.createdAt||0));
-    if(wsFirst){wsFirst=false;const last=!PAGE_VIEW[location.pathname]&&workspaces.find(x=>x.id===ls.get('ws'));if(last){openWs(last);return}}
-    if(ws){const w=workspaces.find(x=>x.id===ws.id);if(w)ws=w;else if(!ws.creating){closeWs();return}renderWs()}else render()},()=>{toast('خطا در خواندن داده‌ها')});
+    if(wsFirst){wsFirst=false;if(DEMO_ID){openDemo(DEMO_ID);return}const last=!PAGE_VIEW[location.pathname]&&workspaces.find(x=>x.id===ls.get('ws'));if(last){openWs(last);return}}
+    if(ws){const w=workspaces.find(x=>x.id===ws.id);if(w)ws=w;else if(!ws.creating&&!ws._demo){closeWs();return}renderWs()}else render()},()=>{toast('خطا در خواندن داده‌ها')});
 })();
 async function afterLogin(){
   await loadAccount();smarto.reconnect();subscribeAccountData();
@@ -3213,6 +3264,9 @@ function scrAccount(){
   ${amOwner?'<button class="btn" data-admin="1" style="justify-self:start">پنل مدیریت سامانه</button>':''}
   <button class="btn" data-logout="1" style="justify-self:start;background:var(--bad)">خروج از حساب</button>`;
 }
+// A private demo (/d/<id>) is not in the workspaces list; it is read once from its link.
+const DEMO_ID=(location.pathname.match(/^\/d\/([A-Za-z0-9]{6,40})$/)||[])[1]||'';
+async function openDemo(id){try{const r=await smarto.demo(id);openWs({id:r.id,...r.data,_demo:true})}catch(e){history.replaceState(null,'','/');toast('این دمو پیدا نشد');render()}}
 function openWs(w){
   unsubs.forEach(u=>{try{u()}catch(e){}});unsubs=[];ws=w;ls.set('ws',w.id);resetState();loaded=new Set();me=null;ui.screen=null;ui.taskTab='received';ui.taskCat='همه';ui.day=TODAY;ui.staffF='همه';ui.q='';ui.ost='همه';ui.jst='باز';ui.cart={};ui.mcat='';ui.source='all';ui.ldeal='همه';ui.lst='فعال';ui.lmine=false;ui.cst='فعال';ui.pst='در حال درمان';ui.cst2='موجود';ui.sellCar=null;armed=null;
   const cols=colsFor(w.type);

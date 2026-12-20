@@ -13,6 +13,7 @@ import { seedSamples } from './seed.js';
 import { authRoutes, currentUser } from './auth.js';
 import { AccessError } from './access.js';
 import { adminRoutes } from './admin.js';
+import { brandRoutes } from './brand.js';
 import { metricsRoutes } from './metrics.js';
 import { receiptRoutes } from './receipts.js';
 import { clubRoutes } from './club.js';
@@ -84,6 +85,7 @@ app.setErrorHandler((err, req, reply) => {
 
 authRoutes(app);
 adminRoutes(app);
+brandRoutes(app);
 metricsRoutes(app);
 receiptRoutes(app);
 clubRoutes(app);

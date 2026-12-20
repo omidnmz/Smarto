@@ -24,6 +24,8 @@ button,select,input,textarea{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
 .top-in{max-width:640px;margin:0 auto;padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.brand-wrap{display:flex;align-items:center;gap:10px;min-width:0}
+.ws-logo{width:40px;height:40px;object-fit:contain;border-radius:10px;background:var(--surface);flex:none}
 .brand{font-weight:800;font-size:1.05rem;line-height:1.3}
 .ws-switch{display:block;field-sizing:content;font:inherit;font-weight:800;color:inherit;background:transparent;border:0;padding:0 0 0 4px;max-width:60vw;cursor:pointer}
 .brand small{display:block;font-weight:400;font-size:.78rem;color:var(--muted)}
@@ -210,6 +212,11 @@ body:has(main.wide) .top-in{max-width:1080px}
 .try-i svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .try-roles{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .try-roles span{background:var(--surface);border:1px solid var(--line);border-radius:99px;padding:1px 11px;font-size:.78rem;font-weight:600}
+/* The panel's own look (settings › ظاهر پنل) */
+.logo-prev{width:72px;height:72px;object-fit:contain;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
+.swatches{display:flex;flex-wrap:wrap;gap:8px}
+.swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
+.swatch[aria-pressed="true"]{box-shadow:0 0 0 2px var(--fg)}
 /* Sahel Cup: our beach tennis tournament platform. Sea, sun and sand: navy, sun yellow, teal and coral on cream. */
 :root{--s-navy:#0E2233;--s-sun:#FFC94A;--s-teal:#0B7A7C;--s-coral:#D6401B;--s-sand:#F6EFE4;--s-ink:#0B7A7C;--s-soft:#dcefee}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-ink:#FFC94A;--s-soft:#2c2a1a}}

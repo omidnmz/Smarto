@@ -5,7 +5,8 @@ import { isPaid } from './costs.js';
 // only hidden in the panel. On the basic plan these fields are not stored and not sent:
 // - recipes of menu items and services (cost control, «بهای تمام‌شده»),
 // - the buying rate and maker's wage of gold items and invoices (real profit of a gold shop),
-// - the panel settings those pages use (food-cost target, capital cost of cars, maker's wage).
+// - the panel settings those pages use (food-cost target, capital cost of cars, maker's wage),
+// - the panel's own colour (brandColor; the logo is on every plan).
 // Purchases (a whole collection) are closed in access.js, customer SMS in club.js, and online
 // booking and ordering in public.js.
 const PRO_FIELDS = {
@@ -14,7 +15,7 @@ const PRO_FIELDS = {
   products: ['buyRate', 'buyWage'],
   gsales: ['buyRate', 'buyWage'],
 };
-const PRO_WS_FIELDS = ['costTarget', 'capRate', 'goldMakerWage'];
+const PRO_WS_FIELDS = ['costTarget', 'capRate', 'goldMakerWage', 'brandColor'];
 // Bookkeeping fields the panel adds to every write; they alone do not make a write worth keeping.
 const META = new Set(['updatedAt', 'updatedBy', 'createdAt', 'by']);
 

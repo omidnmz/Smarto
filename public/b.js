@@ -48,7 +48,7 @@
     if (p.instagram) c.push(`<a href="https://instagram.com/${esc(p.instagram.replace(/^@/, ''))}" rel="noopener" target="_blank">اینستاگرام</a>`);
     if (p.hours) c.push(`<span>ساعت کار: ${esc(p.hours)}</span>`);
     if (p.address) c.push(`<span>${esc(p.address)}</span>`);
-    H.innerHTML = `<h1>${esc(d.name)}</h1>${d.label ? `<div class="lbl">${esc(d.label)}</div>` : ''}${p.about ? `<p class="about">${esc(p.about)}</p>` : ''}${c.length ? `<div class="contact">${c.join('')}</div>` : ''}`;
+    H.innerHTML = `${d.logo ? `<img class="pub-logo" src="${esc(d.logo)}" alt="">` : ''}<h1>${esc(d.name)}</h1>${d.label ? `<div class="lbl">${esc(d.label)}</div>` : ''}${p.about ? `<p class="about">${esc(p.about)}</p>` : ''}${c.length ? `<div class="contact">${c.join('')}</div>` : ''}`;
   }
 
   function itemsCard() {
@@ -147,6 +147,7 @@
     if (!r.ok) throw new Error(String(r.status));
     d = await r.json();
     document.title = d.name + (d.label ? ' · ' + d.label : '');
+    if (d.color && window.smartoBrand) window.smartoBrand.apply(d.color);
     head(); render();
   }).catch(() => {
     H.innerHTML = '<h1>صفحه پیدا نشد</h1>';

@@ -128,6 +128,7 @@ export function publicRoutes(app) {
       kind: col, items, ...can(ws),
       club: { stampGoal: Number(c.stampGoal) || 10, reward: String(c.reward || 'یک خرید رایگان') },
       badge: ws.plan !== 'vip',
+      logo: ws.logo || '', color: isPaid(ws) ? ws.brandColor || '' : '',
       today: today(), now: nowTime(),
     };
   });
