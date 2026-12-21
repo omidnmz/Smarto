@@ -22,4 +22,4 @@ jobs:
         # Waits for Liara's build and start, so a failed release shows here as a red run with Liara's log
         # instead of a green run while the site keeps serving the old version.
         timeout-minutes: 20
-        run: npx -y @liara/cli@latest deploy --api-token "${{ secrets.LIARA_API_TOKEN }}"
+        run: npx -y @liara/cli@latest deploy --no-app-logs --api-token "${{ secrets.LIARA_API_TOKEN }}"
