@@ -180,7 +180,9 @@ function tournAppAct(d){
 const sBtn=(act,v,html,cls='')=>`<button class="${cls}" data-sapp="${act}" data-v="${v}">${html}</button>`;
 
 function saHome(){
-  return `<div class="sa-welcome"><div><small>خوش آمدی</small><h2>علی رضایی · تیم موج جنوب</h2><p>ثبت‌نام فصل اول تورنمنتو باز است. رویدادت را انتخاب کن و تیمت را ثبت کن.</p></div>${sBtn('tab','reg','ثبت‌نام تیم جدید','sa-btn')}</div>
+  return `<div class="sa-welcome"><div class="sa-w-t"><small>خوش آمدی، علی رضایی</small><h2>تنیس ساحلی<br>رقابت شروع شد</h2><p>ثبت‌نام فصل اول تورنمنتو باز است. رویدادت را انتخاب کن و تیمت را ثبت کن.</p>
+    <div class="sa-w-stats"><div><b>۰۲</b><span>رویداد اصلی</span></div><div><b>۱ میلیارد+</b><span>تومان جایزه</span></div><div><b>+۸</b><span>رویداد در سال جدید</span></div></div>
+    <div class="sa-w-cta">${sBtn('tab','reg','ثبت‌نام تیم','sa-btn white')}${sBtn('tab','events','جدول و نتایج','sa-btn line')}</div></div>${TOURN_PLAYER}</div>
   <div class="sa-evs">${TOURN_EVENTS.map((e,i)=>`<div class="sa-ev${e.big?' big':''}"><div class="sa-ev-top"><span class="sa-chip on">ثبت‌نام باز است</span><span class="sa-chip">${i?'کشوری':'جایزه بزرگ'}</span></div>
     <h3>${e.t}</h3><div class="sa-prize"><small>مجموع جوایز</small><b>${e.p}</b><span>${e.u}</span></div>
     <div class="sa-ev-meta"><span>${tournFa(i?64:48)} تیم ثبت‌نام کرده</span><span>محل: مجموعهٔ میزبان</span></div>
@@ -219,7 +221,7 @@ function saRank(){
 }
 function saTeam(){
   return `<div class="sa-teamhead">${sAv(0,'xl')}<div><small>تیم من</small><h2>موج جنوب</h2><span>مسابقه جایزه بزرگ کشوری · رنک ۱</span></div></div>
-  <div class="sa-grid2"><div class="sa-card"><div class="sa-h"><b>بازیکن‌ها</b></div>${[['علی رضایی','کاپیتان'],['محمد کریمی','بازیکن']].map(([n,r])=>`<div class="sa-pl"><span class="sa-av" style="background:#0d0f10">${n[0]}</span><div><b>${n}</b><span>${r}</span></div></div>`).join('')}
+  <div class="sa-grid2"><div class="sa-card"><div class="sa-h"><b>بازیکن‌ها</b></div>${[['علی رضایی','کاپیتان'],['محمد کریمی','بازیکن']].map(([n,r])=>`<div class="sa-pl"><span class="sa-av" style="background:#2A78B5">${n[0]}</span><div><b>${n}</b><span>${r}</span></div></div>`).join('')}
     <div class="sa-stats"><div><b>۶</b><span>بازی</span></div><div><b>۵</b><span>برد</span></div><div><b>۱</b><span>باخت</span></div><div><b>۲٬۴۸۰</b><span>امتیاز</span></div></div>
     <div class="sa-h" style="margin-top:6px"><b>بازی‌های اخیر</b></div>${TOURN_PLAN.slice(1,4).map(saPlanRow).join('')}</div>
     <div class="sa-card sa-storybox"><div class="sa-h"><b>کارت استوری تیم</b>${sBtn('tab','team',TOURN_ICON.share+' اشتراک','sa-lnk')}</div>${tournStory({team:'موج جنوب',ev:TOURN_EVENTS[1].t,city:'کیش',p1:'علی رضایی',p2:'محمد کریمی'})}</div></div>`;
@@ -237,7 +239,7 @@ function scrTournApp(){
       <nav class="sa-nav">${nav}</nav>
       <div class="sa-side-sp"><small>اسپانسر اصلی</small><b>تورنمنتو</b><span>جایگاه اسپانسرهای همکار</span></div>
       ${sBtn('site','1','معرفی تورنمنتو ←','sa-lnk side')}</aside>
-    <div class="sa-main"><header class="sa-top"><div class="sa-logo m">${tournMark('sm')}<b>تورنمنتو</b></div><h1>${title}</h1><div class="sa-top-r"><span class="sa-ic">${TOURN_ICON.bell}<i></i></span><span class="sa-av" style="background:#0d0f10">ع</span></div></header>
+    <div class="sa-main"><header class="sa-top"><div class="sa-logo m">${tournMark('sm')}<b>تورنمنتو</b></div><h1>${title}</h1><div class="sa-top-r"><span class="sa-ic">${TOURN_ICON.bell}<i></i></span><span class="sa-av" style="background:#2A78B5">ع</span></div></header>
       <div class="sa-body">${body}</div></div>
     <nav class="sa-bnav">${nav}</nav></div>`;
 }

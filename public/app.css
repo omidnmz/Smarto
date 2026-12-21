@@ -462,3 +462,43 @@ body:has(.sa-shell) header.top,body:has(.sa-shell) #nav{display:none}
   .s-h3-more{right:auto;left:44px;bottom:44px;justify-items:start}.s-h3-more b{font-size:7.5rem}.s-h3-more span{font-size:1.5rem;text-align:right}
   .s-hero3 .s-player{width:auto;height:97%;left:50%;bottom:0;transform:translateX(-56%)}
 }
+/* Tournamento app, new look: white surfaces, turquoise-to-blue gradient blocks, pill buttons */
+.sa-shell{background:#F3F6F7}
+.sa-top{background:rgb(243 246 247 / .92);border-color:#e3e9eb}
+.sa-card,.sa-ev,.sa-evhead{border-color:#e3e9eb;border-radius:10px}
+.sa-btn{border-radius:99px;padding:10px 20px;background:linear-gradient(200deg,#4AC7CD,#3A9CC2);color:#fff}
+.sa-btn.ghost{background:transparent;color:#2A78B5;border:1.5px solid #2A78B5}
+.sa-btn.white{background:#fff;color:#0d0f10}.sa-btn.line{background:transparent;color:#fff;border:1.5px solid rgb(255 255 255 / .75)}
+.sa-chip.on{background:#e0f5f6;color:#1F7F8A}
+.sa-welcome{background:linear-gradient(200deg,#4AC7CD 0%,#44B4BC 50%,#3A9CC2 100%);border-radius:10px;min-height:250px;padding:22px 20px 300px;display:block}
+.sa-welcome::before{display:none}
+.sa-welcome small{color:#e8fbfc}.sa-welcome h2{font-size:1.9rem;line-height:1.25;margin:6px 0 8px}.sa-welcome p{color:#eaf8fa}
+.sa-w-stats{display:flex;gap:22px;margin:14px 0;flex-wrap:wrap}.sa-w-stats div{display:grid}.sa-w-stats b{font-size:1.3rem;font-weight:900}.sa-w-stats span{font-size:.76rem;color:#e3f6f7;font-weight:700}
+.sa-w-cta{display:flex;gap:8px;flex-wrap:wrap}
+.sa-welcome .s-player{position:absolute;left:50%;transform:translateX(-50%);bottom:0;height:285px;width:auto;filter:drop-shadow(0 14px 20px rgb(0 0 0 / .2))}
+.sa-ev.big,.sa-evhead.big,.sa-next,.sa-teamhead{background:linear-gradient(200deg,#4AC7CD 0%,#3FB0BA 45%,#2A78B5 100%);border-color:transparent;color:#fff}
+.sa-ev.big .sa-prize b,.sa-evhead.big .sa-prize b{color:#fff}.sa-ev.big .sa-ev-meta,.sa-ev.big .sa-prize small,.sa-evhead.big>div>span:last-child,.sa-evhead.big .sa-prize small{color:#e6f7f8}
+.sa-ev.big .sa-chip:not(.on){background:rgb(255 255 255 / .2);color:#fff}.sa-ev.big .sa-chip.on,.sa-evhead.big .sa-chip.on{background:#fff;color:#1F7F8A}
+.sa-ev.big .sa-btn{background:#fff;color:#0d0f10}.sa-ev.big .sa-btn.ghost{background:transparent;color:#fff;border-color:#fff}
+.sa-prize b{color:#2A78B5}
+.sa-next small,.sa-teamhead small{color:#e8fbfc}.sa-teamhead div span{color:#e6f7f8}.sa-av.xl{box-shadow:0 0 0 4px #fff}
+.sa-seg{background:#e3eaec}.sa-seg button.on{background:linear-gradient(200deg,#4AC7CD,#3A9CC2);color:#fff}
+.sa-tabs button.on{border-color:#3A9CC2}
+.sa-m.fin{border-color:#2A78B5}.sa-m-t.win{background:#e0f5f6}
+.sa-tr.me{background:#e0f5f6}
+.sa-stats div{background:#F3F6F7}
+.sa-steps li.on{border-color:#3A9CC2}
+.sa-sp.main{background:linear-gradient(200deg,#4AC7CD,#2A78B5)}
+.sa-bnav{background:#fff;border-top:1px solid #e3e9eb}.sa-bnav button{color:#8a959a}.sa-bnav button.on{color:#2A78B5}
+@media (min-width:900px){
+  .sa-side{background:linear-gradient(200deg,#4AC7CD 0%,#44B4BC 50%,#3A9CC2 100%)}
+  .sa-logo small{color:#e3f6f7}
+  .sa-nav button{color:#effbfc}.sa-nav button:hover{background:rgb(255 255 255 / .16);color:#fff}
+  .sa-nav button.on{background:#fff;color:#0d0f10}
+  .sa-side-sp{background:rgb(255 255 255 / .16);border:1px solid rgb(255 255 255 / .35)}
+  .sa-lnk.side{color:#fff}
+  .sa-welcome{padding:30px 34px;min-height:300px}
+  .sa-w-t{max-width:58%}
+  .sa-welcome h2{font-size:2.3rem}
+  .sa-welcome .s-player{left:40px;transform:none;height:118%;bottom:0}
+}
