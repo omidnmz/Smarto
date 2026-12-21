@@ -39,7 +39,7 @@ const TOURN_RANK=[['موج جنوب','۲٬۴۸۰',92,'#1F8E98'],['آفتاب','�
 const TOURN_BRACKET={semis:[[['موج جنوب','6'],['نسیم','3']],[['آفتاب','4'],['ساحل آبی','6']]],final:[['موج جنوب',''],['ساحل آبی','']]};
 
 // Hero photo of a beach tennis player jumping for a smash, background removed (public/tournamento-player.webp).
-const TOURN_PLAYER=`<img class="s-player" src="/tournamento-player.webp" width="487" height="1150" alt="بازیکن تنیس ساحلی آماده‌ی ضربه‌ی اسمش">`;
+const TOURN_PLAYER=`<img class="s-player" src="/tournamento-player.webp" width="764" height="1111" alt="بازیکن تنیس ساحلی آماده‌ی ضربه‌ی اسمش">`;
 let tournDone=null;
 const tournFa=(n,p=0)=>String(n).padStart(p,'0').replace(/\d/g,c=>'۰۱۲۳۴۵۶۷۸۹'[c]);
 const tournI=k=>`<span class="s-i">${TOURN_ICON[k]}</span>`;
@@ -114,7 +114,7 @@ function scrTourn(){
     </div>
     <div class="s-h3-white">
       <button class="s-h3-next" data-tournapp="1"><span class="s-h3-next-l">بعدی</span><span class="s-h3-next-c"><small>رویداد ۲</small><b>جایزه بزرگ کشوری</b></span></button>
-      <div class="s-h3-vert" aria-hidden="true"><b>۰۲</b><span>رویداد</span></div>
+      <div class="s-h3-more"><b>+۸</b><span>رویداد<br>در سال جدید</span></div>
     </div>
     ${TOURN_PLAYER}
   </section>

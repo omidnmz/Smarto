@@ -448,8 +448,10 @@ body:has(.sa-shell) header.top,body:has(.sa-shell) #nav{display:none}
 .s-h3-next{display:none;position:absolute;top:16px;right:16px;border:0;padding:0;background:#fff;box-shadow:0 8px 24px rgb(0 0 0 / .12);cursor:pointer;font:inherit;z-index:2}
 .s-h3-next-l{writing-mode:vertical-rl;background:#44ABB2;color:#fff;font-weight:900;font-size:.78rem;padding:8px 5px}
 .s-h3-next-c{display:grid;text-align:right;padding:8px 12px}.s-h3-next-c small{color:#7c857e;font-weight:700;font-size:.72rem}.s-h3-next-c b{font-weight:900;font-size:.9rem;color:#0d0f10}
-.s-h3-vert{display:none}
-.s-hero3 .s-player{position:absolute;z-index:1;width:auto;height:362px;left:50%;bottom:0;transform:translateX(-50%);filter:drop-shadow(0 20px 26px rgb(0 0 0 / .25))}
+.s-h3-more{position:absolute;right:18px;bottom:18px;display:grid;justify-items:end;line-height:1;z-index:2}
+.s-h3-more b{font-size:4.2rem;font-weight:900;letter-spacing:-.02em;background:linear-gradient(200deg,#4AC7CD,#2A78B5);-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:6px}
+.s-h3-more span{font-size:1rem;font-weight:900;color:#0d0f10;text-align:left;line-height:1.35;border-top:4px solid #4AC7CD;padding-top:8px}
+.s-hero3 .s-player{position:absolute;z-index:1;width:auto;height:372px;left:50%;bottom:0;transform:translateX(-46%);filter:drop-shadow(0 20px 26px rgb(0 0 0 / .25))}
 .s-h3-lead{text-align:center;max-width:40em;margin:-4px auto 0;color:var(--muted)}
 @media (min-width:820px){
   .s-hero3{grid-template-rows:none;grid-template-columns:1fr 1fr;min-height:560px}
@@ -457,7 +459,6 @@ body:has(.sa-shell) header.top,body:has(.sa-shell) #nav{display:none}
   .s-h3-nav{gap:26px}.s-h3-nav a,.s-h3-nav button{display:inline}
   .s-h3-t{align-self:center;max-width:70%}.s-h3-t h1{font-size:clamp(2.1rem,3.4vw,3rem);white-space:nowrap}
   .s-h3-next{display:flex;top:84px;bottom:auto;right:auto;left:40px}
-  .s-h3-vert{display:flex;flex-direction:column;align-items:center;position:absolute;left:44px;bottom:40px;writing-mode:vertical-rl;transform:rotate(180deg);line-height:1}
-  .s-h3-vert b{font-size:4rem;font-weight:900;color:#0d0f10}.s-h3-vert span{font-size:4.4rem;font-weight:900;color:#e9ece6;margin-top:10px}
-  .s-hero3 .s-player{width:auto;height:90%;left:50%;bottom:0;transform:translateX(-72%)}
+  .s-h3-more{right:auto;left:44px;bottom:44px;justify-items:start}.s-h3-more b{font-size:7.5rem}.s-h3-more span{font-size:1.5rem;text-align:right}
+  .s-hero3 .s-player{width:auto;height:97%;left:50%;bottom:0;transform:translateX(-56%)}
 }
