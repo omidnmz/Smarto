@@ -105,15 +105,20 @@ function sahelSubmit(f){
 function scrSahel(){
   const b=SAHEL_BRACKET,team=([n,s],w)=>`<div class="s-team${w?' win':''}"><span>${n}</span><b>${s?sahelFa(s):'–'}</b></div>`;
   return `<div class="row"><span class="small muted">مدیرت › ساحل‌کاپ</span><button class="lnk" data-landing="1">بازگشت به صفحهٔ اول</button></div>
-  <section class="s-hero2">
-    <div class="s-h2-bg" aria-hidden="true"></div>
-    <span class="eyebrow s-h2-eb">مسابقات تنیس ساحلی · ساحل‌کاپ</span>
-    <div class="s-h2-stage"><h1 class="s-h2-title">تنیس ساحلی</h1>${SAHEL_PLAYER}
-      <span class="s-call c1"><i>${SAHEL_ICON.cup}</i><b>جوایز تا ۱ میلیارد تومان</b></span>
-      <span class="s-call c2"><i>${SAHEL_ICON.pair}</i></span><span class="s-call c3"><i>${SAHEL_ICON.court}</i></span></div>
-    <div class="s-h2-foot"><p>مسابقاتی ارزشمند با جوایز قابل توجه، برای هدف، انگیزه و فرصت دیده شدن ورزشکاران و رشد تنیس ساحلی در کشور.</p>
-      <div class="s-cta"><a class="btn big s-btn" href="#s-reg">ثبت‌نام تیم</a><button class="btn big s-ghost" data-sahelapp="1">ورود به اپ مسابقات</button></div></div>
+  <section class="s-hero3">
+    <div class="s-h3-color">
+      <nav class="s-h3-nav"><span class="s-h3-logo">${sahelMark('sm')}ساحل‌کاپ</span><a href="#s-events">رویدادها</a><a href="#s-spons">اسپانسرها</a><a href="#s-club">همکاری</a><button data-sahelapp="1">اپ مسابقات</button></nav>
+      <div class="s-h3-t"><h1>تنیس ساحلی<br>رقابت شروع شد</h1>
+        <div class="s-h3-stats"><div><b>۰۲</b><span>رویداد اصلی</span></div><div><b>۱ میلیارد+</b><span>تومان جایزه</span></div></div>
+        <div class="s-h3-cta"><a class="s-h3-btn" href="#s-reg">ثبت‌نام تیم</a><button class="s-h3-btn line" data-sahelapp="1">ورود به اپ</button></div></div>
+    </div>
+    <div class="s-h3-white">
+      <button class="s-h3-next" data-sahelapp="1"><span class="s-h3-next-l">بعدی</span><span class="s-h3-next-c"><small>رویداد ۲</small><b>جایزه بزرگ کشوری</b></span></button>
+      <div class="s-h3-vert" aria-hidden="true"><b>۰۲</b><span>رویداد</span></div>
+    </div>
+    ${SAHEL_PLAYER}
   </section>
+  <p class="s-h3-lead">مسابقاتی ارزشمند با جوایز قابل توجه، برای هدف، انگیزه و فرصت دیده شدن ورزشکاران و رشد تنیس ساحلی در کشور.</p>
   <div class="s-season">${sahelMark()}<h2>فصل اول ساحل‌کاپ</h2></div>
   <section class="lsec" id="s-events">
     <div class="s-events">${SAHEL_EVENTS.map((e,i)=>`<div class="s-ev${e.big?' big':''}"><span class="s-ev-tag">رویداد ${sahelFa(i+1)}</span><h3>${e.t}</h3><div class="s-ev-p"><small>مجموع جوایز</small><b>${e.p}</b><span>${e.u}</span></div><p>${e.d}</p><a class="s-ev-go" href="#s-reg">ثبت‌نام تیم ←</a></div>`).join('')}</div>
