@@ -35,7 +35,7 @@ const SAHEL_APP=[
   ['user','پروفایل','آمار بازیکن و کارت استوری اینستاگرام.'],
 ];
 // Sample data, shown with a "نمونه" label.
-const SAHEL_RANK=[['موج جنوب','۲٬۴۸۰',92,'#2F8F3E'],['آفتاب','۲٬۱۱۵',78,'#1E5FAF'],['ساحل آبی','۱٬۸۹۰',70,'#1F8A8A'],['شن داغ','۱٬۶۰۵',59,'#E5304B']];
+const SAHEL_RANK=[['موج جنوب','۲٬۴۸۰',92,'#1F8E98'],['آفتاب','۲٬۱۱۵',78,'#1E5FAF'],['ساحل آبی','۱٬۸۹۰',70,'#36A3B5'],['شن داغ','۱٬۶۰۵',59,'#E5304B']];
 const SAHEL_BRACKET={semis:[[['موج جنوب','6'],['نسیم','3']],[['آفتاب','4'],['ساحل آبی','6']]],final:[['موج جنوب',''],['ساحل آبی','']]};
 
 // Hero photo of a beach tennis player jumping for a smash, background removed (public/sahel-player.webp).
@@ -149,7 +149,7 @@ function scrSahel(){
       <div class="s-club-map" aria-hidden="true"><svg viewBox="0 0 320 240"><rect width="320" height="240" fill="#ECEFEA"/><path d="M0 60h320M0 150h320M90 0v240M220 0v240M0 210l320-90" stroke="#fff" stroke-width="10"/>
         <rect x="112" y="78" width="88" height="60" rx="4" fill="#E9DCC0" stroke="#0d0f10" stroke-width="3"/><path d="M156 78v60M112 108h88" stroke="#0d0f10" stroke-width="2"/>
         <path d="M30 220 L70 170 L110 182 L150 122 L196 140 L232 88 L290 40" stroke="#0d0f10" stroke-width="4" fill="none" stroke-linejoin="round"/>
-        <circle cx="30" cy="220" r="8" fill="#5BCB3A"/><circle cx="290" cy="40" r="9" fill="#5BCB3A" stroke="#0d0f10" stroke-width="3"/></svg>
+        <circle cx="30" cy="220" r="8" fill="#3FB0BA"/><circle cx="290" cy="40" r="9" fill="#3FB0BA" stroke="#0d0f10" stroke-width="3"/></svg>
         <span class="s-map-pin">مجموعهٔ میزبان</span></div></div></section>
   <section class="lsec" id="s-reg"><div class="sec-head"><span class="eyebrow s-eb">ثبت‌نام تیم</span><h2>تیمت را بساز</h2><p class="muted">ثبت‌نام را امتحان کن و کارت استوری تیمت را ببین.</p></div>
     <div class="card s-reg">${sahelRegForm()}</div></section>
@@ -159,7 +159,7 @@ function scrSahel(){
 
 // ---------- The competition app itself, at /sahelcup/app: what players use to sign up, follow both events and see results ----------
 // Full-screen, app-like shell (sidebar on desktop, bottom bar on phones). Every number in it is sample data.
-const SAHEL_TEAMS=[['موج جنوب','#2F8F3E'],['آفتاب','#1E5FAF'],['ساحل آبی','#1F8A8A'],['شن داغ','#E5304B'],['نسیم','#7B5CD6'],['صدف','#D9822B'],['طوفان','#0d0f10'],['مرجان','#C2417A']];
+const SAHEL_TEAMS=[['موج جنوب','#1F8E98'],['آفتاب','#1E5FAF'],['ساحل آبی','#36A3B5'],['شن داغ','#E5304B'],['نسیم','#7B5CD6'],['صدف','#D9822B'],['طوفان','#0d0f10'],['مرجان','#C2417A']];
 const SAHEL_DRAW=[ // per event: quarter-finals, semi-finals, final; [teamA, teamB, scoreA, scoreB]
   {q:[[0,7,6,2],[3,4,4,6],[1,6,6,3],[2,5,6,4]],s:[[0,4,6,3],[1,2,'','']],f:[[0,null,'','']]},
   {q:[[1,5,6,1],[0,6,6,4],[2,7,3,6],[3,4,6,2]],s:[[1,0,'',''],[7,3,'','']],f:[[null,null,'','']]},
