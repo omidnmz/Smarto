@@ -35,8 +35,29 @@ const SAHEL_APP=[
   ['user','پروفایل','آمار بازیکن و کارت استوری اینستاگرام.'],
 ];
 // Sample data, shown with a "نمونه" label.
-const SAHEL_RANK=[['موج جنوب','۲٬۴۸۰',92,'#D6401B'],['آفتاب','۲٬۱۱۵',78,'#0B7A7C'],['ساحل آبی','۱٬۸۹۰',70,'#0E2233'],['شن داغ','۱٬۶۰۵',59,'#B7791F']];
+const SAHEL_RANK=[['موج جنوب','۲٬۴۸۰',92,'#2F8F3E'],['آفتاب','۲٬۱۱۵',78,'#1E5FAF'],['ساحل آبی','۱٬۸۹۰',70,'#1F8A8A'],['شن داغ','۱٬۶۰۵',59,'#E5304B']];
 const SAHEL_BRACKET={semis:[[['موج جنوب','6'],['نسیم','3']],[['آفتاب','4'],['ساحل آبی','6']]],final:[['موج جنوب',''],['ساحل آبی','']]};
+
+// A stylized beach tennis player, jumping for a smash, drawn in SVG for the hero.
+const SAHEL_PLAYER=`<svg class="s-player" viewBox="0 0 300 440" aria-hidden="true">
+  <defs><linearGradient id="sjg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C6FF5E"/><stop offset="1" stop-color="#5BCB3A"/></linearGradient></defs>
+  <ellipse cx="150" cy="428" rx="70" ry="9" fill="#000" opacity=".35"/>
+  <circle cx="58" cy="34" r="15" fill="#FFE14D" stroke="#0d0f10" stroke-width="3"/><path d="M47 24c7 5 9 14 6 22M69 44c-7-5-9-14-6-22" stroke="#0d0f10" stroke-width="2" fill="none"/>
+  <path d="M138 150 L98 92 L86 70" stroke="#B87A52" stroke-width="20" stroke-linecap="round" fill="none"/>
+  <rect x="78" y="58" width="12" height="34" rx="5" fill="#0d0f10" transform="rotate(-18 84 75)"/>
+  <ellipse cx="74" cy="44" rx="26" ry="31" fill="#0d0f10" transform="rotate(-18 74 44)"/><ellipse cx="74" cy="44" rx="20" ry="25" fill="url(#sjg)" transform="rotate(-18 74 44)"/>
+  <path d="M170 160 L214 196 L232 168" stroke="#B87A52" stroke-width="19" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M168 270 L206 318 L184 382" stroke="#B87A52" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M132 272 L112 336 L134 402" stroke="#B87A52" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M170 384 l26 6 a8 8 0 0 1 -2 14 l-32 -6z" fill="#fff"/><path d="M136 402 l28 2 a8 8 0 0 1 0 14 l-34 -2z" fill="#fff"/>
+  <path d="M124 246 h64 l8 42 h-40 l-4 -14 l-6 14 h-34z" fill="#0d0f10"/>
+  <path d="M128 146 q28 -14 56 0 l8 104 h-74z" fill="url(#sjg)"/>
+  <text x="156" y="222" text-anchor="middle" font-size="48" font-weight="900" fill="#0d0f10" font-family="Vazirmatn,sans-serif">۷</text>
+  <rect x="147" y="122" width="18" height="24" rx="6" fill="#B87A52"/>
+  <circle cx="158" cy="102" r="27" fill="#B87A52"/>
+  <path d="M130 96 q28 -30 56 -2 v6 h-56z" fill="#0d0f10"/><path d="M128 100 h-16 a3 3 0 0 0 0 6 h18z" fill="#0d0f10"/>
+  <path d="M132 92 h52" stroke="url(#sjg)" stroke-width="4"/>
+</svg>`;
 let sahelDone=null;
 const sahelFa=(n,p=0)=>String(n).padStart(p,'0').replace(/\d/g,c=>'۰۱۲۳۴۵۶۷۸۹'[c]);
 const sahelI=k=>`<span class="s-i">${SAHEL_ICON[k]}</span>`;
@@ -102,24 +123,29 @@ function sahelSubmit(f){
 function scrSahel(){
   const b=SAHEL_BRACKET,team=([n,s],w)=>`<div class="s-team${w?' win':''}"><span>${n}</span><b>${s?sahelFa(s):'–'}</b></div>`;
   return `<div class="row"><span class="small muted">مدیرت › ساحل‌کاپ</span><button class="lnk" data-landing="1">بازگشت به صفحهٔ اول</button></div>
-  <section class="s-hero">
-    <div class="s-hero-t"><span class="eyebrow">مسابقات تنیس ساحلی</span>
-      <h1>هدف، انگیزه و <em>فرصت دیده شدن</em></h1>
-      <p>مسابقاتی ارزشمند با جوایز قابل توجه، تا ورزشکاران انگیزهٔ بیشتری برای حضور و پیشرفت داشته باشند و تنیس ساحلی در کشور رشد کند.</p>
-      <div class="s-prizes">${SAHEL_EVENTS.map(e=>`<div class="s-prize${e.big?' big':''}"><small>${e.t}</small><b>${e.p}</b><span>${e.u}</span></div>`).join('')}</div>
+  <section class="s-hero2">
+    <div class="s-h2-bg" aria-hidden="true"></div>
+    <span class="eyebrow s-h2-eb">مسابقات تنیس ساحلی · ساحل‌کاپ</span>
+    <div class="s-h2-stage"><h1 class="s-h2-title">تنیس ساحلی</h1>${SAHEL_PLAYER}
+      <span class="s-call c1"><i>${SAHEL_ICON.cup}</i><b>جوایز تا ۱ میلیارد تومان</b></span>
+      <span class="s-call c2"><i>${SAHEL_ICON.pair}</i></span><span class="s-call c3"><i>${SAHEL_ICON.court}</i></span></div>
+    <div class="s-h2-foot"><p>مسابقاتی ارزشمند با جوایز قابل توجه، برای هدف، انگیزه و فرصت دیده شدن ورزشکاران و رشد تنیس ساحلی در کشور.</p>
       <div class="s-cta"><a class="btn big s-btn" href="#s-reg">ثبت‌نام تیم</a><a class="btn big s-ghost" href="#s-club">همکاری با مجموعه‌ها</a></div></div>
-    ${sahelPhone()}
   </section>
-  <section class="lsec" id="s-events"><div class="sec-head"><span class="eyebrow s-eb">ساختار مسابقات</span><h2>دو رویداد اصلی</h2><p class="muted">پروژه روی یک اپلیکیشن تخصصی برگزاری مسابقات ورزشی اجرا می‌شود.</p></div>
-    <div class="s-events">${SAHEL_EVENTS.map((e,i)=>`<div class="s-ev${e.big?' big':''}"><span class="s-ev-n">${sahelFa(i+1)}</span><h3>${e.t}</h3><div class="s-ev-p"><small>مجموع جوایز</small><b>${e.p}</b><span>${e.u}</span></div><p>${e.d}</p></div>`).join('')}</div></section>
+  <div class="s-season">${sahelMark()}<h2>فصل اول ساحل‌کاپ</h2></div>
+  <section class="lsec" id="s-events">
+    <div class="s-events">${SAHEL_EVENTS.map((e,i)=>`<div class="s-ev${e.big?' big':''}"><span class="s-ev-tag">رویداد ${sahelFa(i+1)}</span><h3>${e.t}</h3><div class="s-ev-p"><small>مجموع جوایز</small><b>${e.p}</b><span>${e.u}</span></div><p>${e.d}</p><a class="s-ev-go" href="#s-reg">ثبت‌نام تیم ←</a></div>`).join('')}</div>
+    <p class="muted small" style="text-align:center;margin:10px 0 0">پروژه روی یک اپلیکیشن تخصصی برگزاری مسابقات ورزشی اجرا می‌شود.</p></section>
   <section class="lsec" id="s-roles"><div class="sec-head"><span class="eyebrow s-eb">نقش‌ها</span><h2>چه کسی چه کاری می‌کند</h2></div>
     <div class="s-roles">
       <div class="s-role main">${sahelI('star')}<div><small>ما</small><b>اسپانسر اصلی</b><span>حمایت مالی و پشتیبانی از پروژه و اسپانسری اصلی مسابقات.</span></div></div>
       <div class="s-role">${sahelI('court')}<div><small>مجموعهٔ ورزشی</small><b>میزبان و همکار اجرایی</b><span>برگزاری مسابقات در زمین‌های مجموعه.</span></div></div>
       <div class="s-role">${sahelI('hand')}<div><small>برندها</small><b>اسپانسرهای تخصصی</b><span>فضای تبلیغاتی تخصصی برای دسترسی مستقیم به جامعهٔ ورزشکاران.</span></div></div>
     </div></section>
-  <section class="lsec" id="s-spons"><div class="sec-head"><span class="eyebrow s-eb">اسپانسری</span><h2>برندهای ورزش و سبک زندگی ورزشی</h2><p class="muted">این دو گروه، گروه‌های هدف ما برای جذب اسپانسر هستند.</p></div>
-    <div class="s-groups">${SAHEL_GROUPS.map((g,i)=>`<div class="s-group${i?' alt':''}">${sahelI(g.ic)}<h3>${g.t}</h3><div class="s-chips">${g.items.map(x=>`<span>${x}</span>`).join('')}</div></div>`).join('')}</div></section>
+  <section class="s-diag" id="s-spons"><div class="s-diag-in">
+    <div class="s-diag-h"><span class="eyebrow s-h2-eb">اسپانسری</span><h2>برندهای ورزش و سبک زندگی ورزشی</h2><p>فضای تبلیغاتی تخصصی برای دسترسی مستقیم به جامعهٔ ورزشکاران. این دو گروه، گروه‌های هدف ما برای جذب اسپانسر هستند.</p></div>
+    <div class="s-groups">${SAHEL_GROUPS.map((g,i)=>`<div class="s-group">${sahelI(g.ic)}<h3>${g.t}</h3><div class="s-chips">${g.items.map(x=>`<span>${x}</span>`).join('')}</div></div>`).join('')}</div>
+  </div></section>
   <section class="lsec"><div class="sec-head"><span class="eyebrow s-eb">اپ مسابقات</span><h2>پنل مسابقه برای بازیکن‌ها</h2><p class="muted">ثبت‌نام، جدول، نتایج و رنکینگ هر دو رویداد در یک اپ، روی گوشی و کامپیوتر.</p></div>
     <div class="s-panel">${sahelPhoneEvent()}<div class="s-app">${SAHEL_APP.map(([ic,t,d],i)=>`<div class="s-app-i${i===1?' mid':''}">${sahelI(ic)}<b>${t}</b><span>${d}</span></div>`).join('')}</div></div>
     <div class="s-live">
@@ -129,10 +155,17 @@ function scrSahel(){
         <div class="s-br"><div class="s-col"><small>نیمه‌نهایی</small>${b.semis.map(([x,y])=>`<div class="s-match">${team(x,+x[1]>+y[1])}${team(y,+y[1]>+x[1])}</div>`).join('')}</div>
           <div class="s-col"><small>فینال</small><div class="s-match fin"><span class="s-live-dot">زنده</span>${team(b.final[0])}${team(b.final[1])}</div></div></div></div>
     </div></section>
-  <section class="lsec" id="s-club"><div class="sec-head"><span class="eyebrow s-eb">برای مجموعهٔ میزبان</span><h2>دستاوردهای همکاری</h2><p class="muted">مسابقات در زمین‌های مجموعهٔ شما برگزار می‌شود و ما حمایت مالی و اسپانسری اصلی را بر عهده داریم.</p></div>
-    <div class="s-gains">${SAHEL_GAINS.map((g,i)=>`<div class="s-gain"><span>${sahelFa(i+1)}</span><b>${g}</b></div>`).join('')}</div></section>
+  <section class="lsec" id="s-club"><div class="sec-head"><h2>همکاری با مجموعهٔ ورزشی</h2></div>
+    <div class="s-clubcard"><div class="s-club-t"><span class="eyebrow s-eb">برای مجموعهٔ میزبان</span><h3>مسابقات در زمین‌های مجموعهٔ شما</h3>
+      <p class="muted">مجموعهٔ شما میزبان و همکار اجرایی است و ما حمایت مالی و اسپانسری اصلی مسابقات را بر عهده داریم.</p>
+      <ol class="s-gains">${SAHEL_GAINS.map(g=>`<li>${g}</li>`).join('')}</ol></div>
+      <div class="s-club-map" aria-hidden="true"><svg viewBox="0 0 320 240"><rect width="320" height="240" fill="#ECEFEA"/><path d="M0 60h320M0 150h320M90 0v240M220 0v240M0 210l320-90" stroke="#fff" stroke-width="10"/>
+        <rect x="112" y="78" width="88" height="60" rx="4" fill="#E9DCC0" stroke="#0d0f10" stroke-width="3"/><path d="M156 78v60M112 108h88" stroke="#0d0f10" stroke-width="2"/>
+        <path d="M30 220 L70 170 L110 182 L150 122 L196 140 L232 88 L290 40" stroke="#0d0f10" stroke-width="4" fill="none" stroke-linejoin="round"/>
+        <circle cx="30" cy="220" r="8" fill="#5BCB3A"/><circle cx="290" cy="40" r="9" fill="#5BCB3A" stroke="#0d0f10" stroke-width="3"/></svg>
+        <span class="s-map-pin">مجموعهٔ میزبان</span></div></div></section>
   <section class="lsec" id="s-reg"><div class="sec-head"><span class="eyebrow s-eb">ثبت‌نام تیم</span><h2>تیمت را بساز</h2><p class="muted">ثبت‌نام را امتحان کن و کارت استوری تیمت را ببین.</p></div>
     <div class="card s-reg">${sahelRegForm()}</div></section>
-  <section class="cta-band s-band"><h2>فقط دو مسابقه نیست</h2><p>بستری برای انگیزهٔ ورزشکاران، دسترسی مستقیم برندها به جامعهٔ ورزشی و بهره‌مندی مجموعه‌های ورزشی.</p><span class="s-soon">خوشحال می‌شویم این مسیر را با مجموعهٔ شما آغاز کنیم</span></section>
+  <section class="s-band2"><div><h2>فقط دو مسابقه نیست</h2><p>بستری برای انگیزهٔ ورزشکاران، دسترسی مستقیم برندها به جامعهٔ ورزشی و بهره‌مندی مجموعه‌های ورزشی.</p></div><span class="s-soon">خوشحال می‌شویم این مسیر را با مجموعهٔ شما آغاز کنیم</span></section>
   <p class="small muted" style="text-align:center;margin:0">طراحی و ساخت: مدیرت</p>`;
 }
