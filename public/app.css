@@ -445,7 +445,7 @@ body:has(.sa-shell) header.top,body:has(.sa-shell) #nav{display:none}
 .s-h3-btn{border:0;border-radius:99px;padding:11px 24px;font:inherit;font-weight:800;cursor:pointer;text-decoration:none;background:rgb(255 255 255 / .22);color:#fff}
 .s-h3-btn:first-child{background:#fff;color:#0d0f10}.s-h3-btn.line{background:transparent;border:1.5px solid rgb(255 255 255 / .7)}
 .s-h3-white{position:relative}
-.s-h3-next{position:absolute;bottom:16px;right:16px;display:flex;border:0;padding:0;background:#fff;box-shadow:0 8px 24px rgb(0 0 0 / .12);cursor:pointer;font:inherit;z-index:2}
+.s-h3-next{display:none;position:absolute;top:16px;right:16px;border:0;padding:0;background:#fff;box-shadow:0 8px 24px rgb(0 0 0 / .12);cursor:pointer;font:inherit;z-index:2}
 .s-h3-next-l{writing-mode:vertical-rl;background:#44ABB2;color:#fff;font-weight:900;font-size:.78rem;padding:8px 5px}
 .s-h3-next-c{display:grid;text-align:right;padding:8px 12px}.s-h3-next-c small{color:#7c857e;font-weight:700;font-size:.72rem}.s-h3-next-c b{font-weight:900;font-size:.9rem;color:#0d0f10}
 .s-h3-vert{display:none}
@@ -456,7 +456,7 @@ body:has(.sa-shell) header.top,body:has(.sa-shell) #nav{display:none}
   .s-h3-color{padding:26px 40px 40px;gap:0;grid-template-rows:auto 1fr}
   .s-h3-nav{gap:26px}.s-h3-nav a,.s-h3-nav button{display:inline}
   .s-h3-t{align-self:center;max-width:70%}.s-h3-t h1{font-size:clamp(2.1rem,3.4vw,3rem);white-space:nowrap}
-  .s-h3-next{top:84px;bottom:auto;right:auto;left:40px}
+  .s-h3-next{display:flex;top:84px;bottom:auto;right:auto;left:40px}
   .s-h3-vert{display:flex;flex-direction:column;align-items:center;position:absolute;left:44px;bottom:40px;writing-mode:vertical-rl;transform:rotate(180deg);line-height:1}
   .s-h3-vert b{font-size:4rem;font-weight:900;color:#0d0f10}.s-h3-vert span{font-size:4.4rem;font-weight:900;color:#e9ece6;margin-top:10px}
   .s-hero3 .s-player{width:auto;height:88%;left:50%;bottom:0;transform:translateX(-68%)}

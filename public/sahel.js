@@ -39,7 +39,7 @@ const SAHEL_RANK=[['موج جنوب','۲٬۴۸۰',92,'#1F8E98'],['آفتاب','�
 const SAHEL_BRACKET={semis:[[['موج جنوب','6'],['نسیم','3']],[['آفتاب','4'],['ساحل آبی','6']]],final:[['موج جنوب',''],['ساحل آبی','']]};
 
 // Hero photo of a beach tennis player jumping for a smash, background removed (public/sahel-player.webp).
-const SAHEL_PLAYER=`<img class="s-player" src="/sahel-player.webp" width="493" height="724" alt="بازیکن تنیس ساحلی در حال پرش برای اسمش">`;
+const SAHEL_PLAYER=`<img class="s-player" src="/sahel-player.webp" width="512" height="761" alt="بازیکن تنیس ساحلی آماده‌ی ضربه‌ی اسمش">`;
 let sahelDone=null;
 const sahelFa=(n,p=0)=>String(n).padStart(p,'0').replace(/\d/g,c=>'۰۱۲۳۴۵۶۷۸۹'[c]);
 const sahelI=k=>`<span class="s-i">${SAHEL_ICON[k]}</span>`;
