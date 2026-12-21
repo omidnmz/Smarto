@@ -130,7 +130,7 @@ function scrSahel(){
       <span class="s-call c1"><i>${SAHEL_ICON.cup}</i><b>جوایز تا ۱ میلیارد تومان</b></span>
       <span class="s-call c2"><i>${SAHEL_ICON.pair}</i></span><span class="s-call c3"><i>${SAHEL_ICON.court}</i></span></div>
     <div class="s-h2-foot"><p>مسابقاتی ارزشمند با جوایز قابل توجه، برای هدف، انگیزه و فرصت دیده شدن ورزشکاران و رشد تنیس ساحلی در کشور.</p>
-      <div class="s-cta"><a class="btn big s-btn" href="#s-reg">ثبت‌نام تیم</a><a class="btn big s-ghost" href="#s-club">همکاری با مجموعه‌ها</a></div></div>
+      <div class="s-cta"><a class="btn big s-btn" href="#s-reg">ثبت‌نام تیم</a><button class="btn big s-ghost" data-sahelapp="1">ورود به اپ مسابقات</button></div></div>
   </section>
   <div class="s-season">${sahelMark()}<h2>فصل اول ساحل‌کاپ</h2></div>
   <section class="lsec" id="s-events">
@@ -146,7 +146,7 @@ function scrSahel(){
     <div class="s-diag-h"><span class="eyebrow s-h2-eb">اسپانسری</span><h2>برندهای ورزش و سبک زندگی ورزشی</h2><p>فضای تبلیغاتی تخصصی برای دسترسی مستقیم به جامعهٔ ورزشکاران. این دو گروه، گروه‌های هدف ما برای جذب اسپانسر هستند.</p></div>
     <div class="s-groups">${SAHEL_GROUPS.map((g,i)=>`<div class="s-group">${sahelI(g.ic)}<h3>${g.t}</h3><div class="s-chips">${g.items.map(x=>`<span>${x}</span>`).join('')}</div></div>`).join('')}</div>
   </div></section>
-  <section class="lsec"><div class="sec-head"><span class="eyebrow s-eb">اپ مسابقات</span><h2>پنل مسابقه برای بازیکن‌ها</h2><p class="muted">ثبت‌نام، جدول، نتایج و رنکینگ هر دو رویداد در یک اپ، روی گوشی و کامپیوتر.</p></div>
+  <section class="lsec"><div class="sec-head"><span class="eyebrow s-eb">اپ مسابقات</span><h2>پنل مسابقه برای بازیکن‌ها</h2><p class="muted">ثبت‌نام، جدول، نتایج و رنکینگ هر دو رویداد در یک اپ، روی گوشی و کامپیوتر.</p><button class="btn s-btn" data-sahelapp="1">دیدن اپ مسابقات</button></div>
     <div class="s-panel">${sahelPhoneEvent()}<div class="s-app">${SAHEL_APP.map(([ic,t,d],i)=>`<div class="s-app-i${i===1?' mid':''}">${sahelI(ic)}<b>${t}</b><span>${d}</span></div>`).join('')}</div></div>
     <div class="s-live">
       <div class="card"><div class="row"><b>رنکینگ تیم‌ها</b><span class="pill p-mute">نمونه</span></div>
@@ -168,4 +168,89 @@ function scrSahel(){
     <div class="card s-reg">${sahelRegForm()}</div></section>
   <section class="s-band2"><div><h2>فقط دو مسابقه نیست</h2><p>بستری برای انگیزهٔ ورزشکاران، دسترسی مستقیم برندها به جامعهٔ ورزشی و بهره‌مندی مجموعه‌های ورزشی.</p></div><span class="s-soon">خوشحال می‌شویم این مسیر را با مجموعهٔ شما آغاز کنیم</span></section>
   <p class="small muted" style="text-align:center;margin:0">طراحی و ساخت: مدیرت</p>`;
+}
+
+// ---------- The competition app itself, at /sahelcup/app: what players use to sign up, follow both events and see results ----------
+// Full-screen, app-like shell (sidebar on desktop, bottom bar on phones). Every number in it is sample data.
+const SAHEL_TEAMS=[['موج جنوب','#2F8F3E'],['آفتاب','#1E5FAF'],['ساحل آبی','#1F8A8A'],['شن داغ','#E5304B'],['نسیم','#7B5CD6'],['صدف','#D9822B'],['طوفان','#0d0f10'],['مرجان','#C2417A']];
+const SAHEL_DRAW=[ // per event: quarter-finals, semi-finals, final; [teamA, teamB, scoreA, scoreB]
+  {q:[[0,7,6,2],[3,4,4,6],[1,6,6,3],[2,5,6,4]],s:[[0,4,6,3],[1,2,'','']],f:[[0,null,'','']]},
+  {q:[[1,5,6,1],[0,6,6,4],[2,7,3,6],[3,4,6,2]],s:[[1,0,'',''],[7,3,'','']],f:[[null,null,'','']]},
+];
+const SAHEL_PLAN=[['۱۶:۰۰','زمین ۱','آفتاب','ساحل آبی','live'],['۱۷:۳۰','زمین ۲','موج جنوب','برندهٔ نیمه‌نهایی ۲','next'],['۱۴:۳۰','زمین ۱','موج جنوب','نسیم','done'],['۱۳:۰۰','زمین ۲','شن داغ','نسیم','done']];
+const SAHEL_TAB=[['home','خانه'],['events','مسابقه‌ها'],['rank','رنکینگ'],['team','تیم من'],['reg','ثبت‌نام']];
+SAHEL_ICON.plus='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>';
+SAHEL_ICON.bell='<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
+SAHEL_ICON.share='<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/></svg>';
+SAHEL_ICON.team=SAHEL_ICON.pair;SAHEL_ICON.events=SAHEL_ICON.match;SAHEL_ICON.reg=SAHEL_ICON.plus;
+const sApp={tab:'home',ev:1,sub:'draw'};
+const sT=i=>i==null?null:SAHEL_TEAMS[i];
+const sAv=(i,sz='')=>{const t=sT(i);return t?`<span class="sa-av ${sz}" style="background:${t[1]}">${t[0][0]}</span>`:`<span class="sa-av ${sz} empty">؟</span>`};
+function sahelAppAct(d){
+  if(d.sapp==='tab')sApp.tab=d.v;else if(d.sapp==='ev'){sApp.ev=+d.v;sApp.tab='events'}else if(d.sapp==='sub')sApp.sub=d.v;else if(d.sapp==='site'){goPage('sahel');return}
+  render();const m=document.querySelector('.sa-main');if(m)m.scrollTop=0;
+}
+const sBtn=(act,v,html,cls='')=>`<button class="${cls}" data-sapp="${act}" data-v="${v}">${html}</button>`;
+
+function saHome(){
+  return `<div class="sa-welcome"><div><small>خوش آمدی</small><h2>علی رضایی · تیم موج جنوب</h2><p>ثبت‌نام فصل اول ساحل‌کاپ باز است. رویدادت را انتخاب کن و تیمت را ثبت کن.</p></div>${sBtn('tab','reg','ثبت‌نام تیم جدید','sa-btn')}</div>
+  <div class="sa-evs">${SAHEL_EVENTS.map((e,i)=>`<div class="sa-ev${e.big?' big':''}"><div class="sa-ev-top"><span class="sa-chip on">ثبت‌نام باز است</span><span class="sa-chip">${i?'کشوری':'جایزه بزرگ'}</span></div>
+    <h3>${e.t}</h3><div class="sa-prize"><small>مجموع جوایز</small><b>${e.p}</b><span>${e.u}</span></div>
+    <div class="sa-ev-meta"><span>${sahelFa(i?64:48)} تیم ثبت‌نام کرده</span><span>محل: مجموعهٔ میزبان</span></div>
+    <div class="sa-ev-act">${sBtn('ev',i,'جدول و نتایج','sa-btn ghost')}${sBtn('tab','reg','ثبت‌نام','sa-btn')}</div></div>`).join('')}</div>
+  <div class="sa-grid2"><div class="sa-card"><div class="sa-h"><b>بازی‌های امروز</b><span class="sa-chip">نمونه</span></div>${SAHEL_PLAN.slice(0,3).map(saPlanRow).join('')}</div>
+    <div class="sa-card"><div class="sa-h"><b>تیم من</b>${sBtn('tab','team','همه','sa-lnk')}</div>
+      <div class="sa-myteam">${sAv(0,'lg')}<div><b>موج جنوب</b><span>علی رضایی و محمد کریمی</span></div></div>
+      <div class="sa-stats"><div><b>۶</b><span>بازی</span></div><div><b>۵</b><span>برد</span></div><div><b>۲٬۴۸۰</b><span>امتیاز</span></div><div><b>۱</b><span>رنک</span></div></div>
+      <div class="sa-next"><small>بازی بعدی · ۱۷:۳۰ · زمین ۲</small><b>فینال مسابقه جایزه بزرگ کشوری</b></div></div></div>
+  <div class="sa-spons"><div class="sa-sp main"><small>اسپانسر اصلی</small><b>ساحل‌کاپ</b></div><div class="sa-sp"><small>جایگاه اسپانسر</small><b>برند تجهیزات ورزشی</b></div><div class="sa-sp"><small>جایگاه اسپانسر</small><b>برند تغذیهٔ ورزشی</b></div></div>`;
+}
+function saPlanRow([tm,ct,a,b,st]){
+  const lab=st==='live'?'<span class="sa-live">زنده</span>':st==='next'?'<span class="sa-chip">بعدی</span>':'<span class="sa-chip mute">تمام شد</span>';
+  return `<div class="sa-plan"><div class="sa-plan-t"><b>${tm}</b><span>${ct}</span></div><div class="sa-plan-m"><span>${a}</span><i>مقابل</i><span>${b}</span></div>${lab}</div>`;
+}
+function saMatch([a,b,x,y],fin){
+  const w=x!==''&&y!==''?(+x>+y?0:1):-1,row=(i,s,win)=>`<div class="sa-m-t${win?' win':''}">${sAv(i,'sm')}<span>${sT(i)?sT(i)[0]:'منتظر نتیجه'}</span><b>${s===''?'–':sahelFa(s)}</b></div>`;
+  const live=!fin&&x===''&&a!=null&&b!=null;
+  return `<div class="sa-m${fin?' fin':''}">${live?'<span class="sa-live abs">زنده</span>':''}${row(a,x,w===0)}${row(b,y,w===1)}</div>`;
+}
+function saEvents(){
+  const e=SAHEL_EVENTS[sApp.ev],d=SAHEL_DRAW[sApp.ev];
+  const subs=[['draw','جدول'],['plan','برنامه'],['teams','تیم‌ها']];
+  return `<div class="sa-seg">${SAHEL_EVENTS.map((x,i)=>sBtn('ev',i,x.t,i===sApp.ev?'on':'')).join('')}</div>
+  <div class="sa-evhead${e.big?' big':''}"><div><span class="sa-chip on">در حال برگزاری</span><h2>${e.t}</h2><span>محل برگزاری: زمین‌های مجموعهٔ میزبان</span></div><div class="sa-prize"><small>مجموع جوایز</small><b>${e.p}</b><span>${e.u}</span></div></div>
+  <div class="sa-tabs">${subs.map(([k,t])=>sBtn('sub',k,t,k===sApp.sub?'on':'')).join('')}</div>
+  ${sApp.sub==='draw'?`<div class="sa-card sa-drawwrap"><div class="sa-draw"><div class="sa-col"><small>یک‌چهارم نهایی</small>${d.q.map(m=>saMatch(m)).join('')}</div><div class="sa-col"><small>نیمه‌نهایی</small>${d.s.map(m=>saMatch(m)).join('')}</div><div class="sa-col"><small>فینال</small>${d.f.map(m=>saMatch(m,1)).join('')}<div class="sa-cup">${SAHEL_ICON.cup}<span>قهرمان</span></div></div></div><p class="sa-note">نمونه: جدول و نتایج با شروع رویداد به‌طور زنده پر می‌شود.</p></div>`
+  :sApp.sub==='plan'?`<div class="sa-card">${SAHEL_PLAN.map(saPlanRow).join('')}</div>`
+  :`<div class="sa-teams">${SAHEL_TEAMS.map((t,i)=>`<div class="sa-card sa-tm">${sAv(i,'lg')}<b>${t[0]}</b><span>${sahelFa(2)} بازیکن</span></div>`).join('')}</div>`}`;
+}
+function saRank(){
+  const pts=[2480,2115,1890,1605,1420,1310,1180,990],tr=['+۲','+۱','–','-۲','+۳','–','-۱','–'];
+  return `<div class="sa-card"><div class="sa-h"><b>رنکینگ تیم‌ها · فصل اول</b><span class="sa-chip">نمونه</span></div>
+  <div class="sa-table"><div class="sa-tr head"><span>#</span><span>تیم</span><span>بازی</span><span>برد</span><span>امتیاز</span><span>تغییر</span></div>
+  ${SAHEL_TEAMS.map((t,i)=>`<div class="sa-tr${i===0?' me':''}"><span>${sahelFa(i+1)}</span><span class="sa-tn">${sAv(i,'sm')}${t[0]}</span><span>${sahelFa(8-i%3)}</span><span>${sahelFa(Math.max(1,6-i))}</span><b>${sahelFa(pts[i].toLocaleString('en').replace(',','٬'))}</b><span class="${tr[i][0]==='+'?'up':tr[i][0]==='-'?'dn':''}">${tr[i]}</span></div>`).join('')}</div></div>`;
+}
+function saTeam(){
+  return `<div class="sa-teamhead">${sAv(0,'xl')}<div><small>تیم من</small><h2>موج جنوب</h2><span>مسابقه جایزه بزرگ کشوری · رنک ۱</span></div></div>
+  <div class="sa-grid2"><div class="sa-card"><div class="sa-h"><b>بازیکن‌ها</b></div>${[['علی رضایی','کاپیتان'],['محمد کریمی','بازیکن']].map(([n,r])=>`<div class="sa-pl"><span class="sa-av" style="background:#0d0f10">${n[0]}</span><div><b>${n}</b><span>${r}</span></div></div>`).join('')}
+    <div class="sa-stats"><div><b>۶</b><span>بازی</span></div><div><b>۵</b><span>برد</span></div><div><b>۱</b><span>باخت</span></div><div><b>۲٬۴۸۰</b><span>امتیاز</span></div></div>
+    <div class="sa-h" style="margin-top:6px"><b>بازی‌های اخیر</b></div>${SAHEL_PLAN.slice(1,4).map(saPlanRow).join('')}</div>
+    <div class="sa-card sa-storybox"><div class="sa-h"><b>کارت استوری تیم</b>${sBtn('tab','team',SAHEL_ICON.share+' اشتراک','sa-lnk')}</div>${sahelStory({team:'موج جنوب',ev:SAHEL_EVENTS[1].t,city:'کیش',p1:'علی رضایی',p2:'محمد کریمی'})}</div></div>`;
+}
+function saReg(){
+  return `<div class="sa-card"><div class="sa-h"><b>ثبت‌نام تیم</b><span class="sa-chip">نمونه</span></div>
+  <ol class="sa-steps"><li class="on">رویداد</li><li class="on">تیم</li><li class="on">بازیکن‌ها</li><li>تأیید</li></ol><div id="s-reg">${sahelRegForm()}</div></div>`;
+}
+function scrSahelApp(){
+  const t=sApp.tab,title=Object.fromEntries(SAHEL_TAB)[t];
+  const body=t==='events'?saEvents():t==='rank'?saRank():t==='team'?saTeam():t==='reg'?saReg():saHome();
+  const nav=SAHEL_TAB.map(([k,n])=>sBtn('tab',k,`${SAHEL_ICON[k]||''}<span>${n}</span>`,k===t?'on':'')).join('');
+  return `<div class="sa-shell">
+    <aside class="sa-side"><div class="sa-logo">${sahelMark()}<div><b>ساحل‌کاپ</b><small>اپ مسابقات تنیس ساحلی</small></div></div>
+      <nav class="sa-nav">${nav}</nav>
+      <div class="sa-side-sp"><small>اسپانسر اصلی</small><b>ساحل‌کاپ</b><span>جایگاه اسپانسرهای همکار</span></div>
+      ${sBtn('site','1','معرفی ساحل‌کاپ ←','sa-lnk side')}</aside>
+    <div class="sa-main"><header class="sa-top"><div class="sa-logo m">${sahelMark('sm')}<b>ساحل‌کاپ</b></div><h1>${title}</h1><div class="sa-top-r"><span class="sa-ic">${SAHEL_ICON.bell}<i></i></span><span class="sa-av" style="background:#0d0f10">ع</span></div></header>
+      <div class="sa-body">${body}</div></div>
+    <nav class="sa-bnav">${nav}</nav></div>`;
 }

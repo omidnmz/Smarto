@@ -2365,7 +2365,7 @@ const TEMPLATES={
 const SOON=['آموزشگاه','باشگاه ورزشی','آژانس و خدمات'];
 // Our own products, each with an intro page at its own address.
 // Canonical address first; the others (and any letter case or trailing slash) open the same page.
-const PAGE_VIEW={'/gymet':'gymet',[SAHEL_PATH]:'sahel','/sahel-cup':'sahel','/sahel':'sahel','/sportcup':'sahel','/sport-cup':'sahel','/ساحل‌کاپ':'sahel','/ساحلکاپ':'sahel','/ساحل-کاپ':'sahel'};
+const PAGE_VIEW={'/gymet':'gymet',[SAHEL_PATH]:'sahel',[SAHEL_PATH+'/app']:'sahelapp','/sahel-cup':'sahel','/sahel':'sahel','/sportcup':'sahel','/sport-cup':'sahel','/ساحل‌کاپ':'sahel','/ساحلکاپ':'sahel','/ساحل-کاپ':'sahel'};
 const pagePath=()=>{let p=location.pathname;try{p=decodeURIComponent(p)}catch(e){}return p.toLowerCase().replace(/\/+$/,'')||'/'};
 const pageView=()=>PAGE_VIEW[pagePath()];
 let myUid=null, uiView=pageView()||'landing', createType='salon', createTeam='2-5', jobTypes=[];
@@ -2797,7 +2797,7 @@ smarto.readOnly=()=>previewing();
 function previewing(){if(!ws||ws.example||!me||!myUid)return false;const mine=state.people.find(p=>p.uid===myUid);return !!mine&&me.id!==mine.id}
 function render(){
   if(!ws){renderWs();document.getElementById('nav').innerHTML='';const v=document.getElementById('view');const keep=saveForms();if((uiView==='create'||uiView==='need')&&db&&!myUid){loginStep.next=uiView;uiView='login'}
-    v.dataset.k='create|'+uiView;v.classList.toggle('wide',!ws&&!['create','need','needDone','login','account','admin'].includes(uiView));v.innerHTML=uiView==='create'?scrCreate():uiView==='need'?scrNeed():uiView==='needDone'?scrNeedDone():uiView==='login'?scrLogin():uiView==='account'?scrAccount():uiView==='admin'?scrAdmin():uiView==='gymet'?scrGymet():uiView==='sahel'?scrSahel():scrLanding();if(keep.__s==='create|'+uiView)restoreForms(keep);return}
+    v.dataset.k='create|'+uiView;v.classList.toggle('wide',!ws&&!['create','need','needDone','login','account','admin'].includes(uiView));v.innerHTML=uiView==='create'?scrCreate():uiView==='need'?scrNeed():uiView==='needDone'?scrNeedDone():uiView==='login'?scrLogin():uiView==='account'?scrAccount():uiView==='admin'?scrAdmin():uiView==='gymet'?scrGymet():uiView==='sahel'?scrSahel():uiView==='sahelapp'?scrSahelApp():scrLanding();if(keep.__s==='create|'+uiView)restoreForms(keep);return}
   const mine=myUid?state.people.find(p=>p.uid===myUid):null;
   if(!me){if(canPreview()){const saved=ls.get('actingAs:'+ws.id);me=person(saved)||mine||state.people.find(p=>p.role==='gm')||state.people.find(p=>p.role==='owner')||state.people[0]||null}else me=mine||null}
   else me=canPreview()?(person(me.id)||me):(mine||null);
@@ -2868,6 +2868,8 @@ V.addEventListener('click',async e=>{
   if(d.admundel){const ok=await write(()=>db.doc('workspaces/'+d.admundel).update({deletedAt:null,deletedBy:null}),'پنل برگشت');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===d.admundel);if(w)w.deleted=false;render()}return}
   if(d.gymet){goGymet();return}
   if(d.sahel){goPage('sahel');return}
+  if(d.sahelapp){goPage('sahelapp');return}
+  if(d.sapp){sahelAppAct(d);return}
   if(d.sahelagain){sahelDone=null;render();return}
   if(d.landing){if(pageView())history.pushState(null,'','/');uiView='landing';render();window.scrollTo({top:0});return}
   if(d.need){needJob=d.need==='factory'?'کارخانه':'';if(!myUid){needLogin('need');return}uiView='need';render();if(needJob){const j=document.getElementById('nd-job');if(j&&!j.value)j.value=needJob}window.scrollTo({top:0});return}
