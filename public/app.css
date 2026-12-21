@@ -299,7 +299,7 @@ body:has(main.wide) .top-in{max-width:1080px}
 .eyebrow.s-h2-eb{color:#fff;background:rgb(255 255 255 / .1);border:1px solid rgb(255 255 255 / .25)}
 .s-h2-stage{position:relative;width:100%;display:grid;justify-items:center}
 .s-h2-title{grid-area:1/1;margin:6px 0 0;font-size:clamp(2.4rem,14vw,9.5rem);white-space:nowrap;font-weight:900;line-height:1.05;letter-spacing:-.02em;color:#fff;text-shadow:0 6px 30px rgb(0 0 0 / .35)}
-.s-player{grid-area:1/1;width:min(62vw,300px);margin-top:clamp(46px,9vw,90px);filter:drop-shadow(0 18px 30px rgb(0 0 0 / .45));z-index:1}
+.s-player{grid-area:1/1;width:min(80vw,440px);height:auto;margin-top:clamp(10px,3vw,40px);filter:drop-shadow(0 18px 30px rgb(0 0 0 / .45));z-index:1}
 .s-call{position:absolute;z-index:2;display:flex;align-items:center;gap:8px;background:rgb(13 15 16 / .82);border:1px solid rgb(166 240 74 / .5);border-radius:99px;padding:5px;color:#fff;font-size:.78rem;white-space:nowrap}
 .s-call i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--s-sun);color:var(--s-navy)}
 .s-call svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

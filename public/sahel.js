@@ -38,26 +38,8 @@ const SAHEL_APP=[
 const SAHEL_RANK=[['موج جنوب','۲٬۴۸۰',92,'#2F8F3E'],['آفتاب','۲٬۱۱۵',78,'#1E5FAF'],['ساحل آبی','۱٬۸۹۰',70,'#1F8A8A'],['شن داغ','۱٬۶۰۵',59,'#E5304B']];
 const SAHEL_BRACKET={semis:[[['موج جنوب','6'],['نسیم','3']],[['آفتاب','4'],['ساحل آبی','6']]],final:[['موج جنوب',''],['ساحل آبی','']]};
 
-// A stylized beach tennis player, jumping for a smash, drawn in SVG for the hero.
-const SAHEL_PLAYER=`<svg class="s-player" viewBox="0 0 300 440" aria-hidden="true">
-  <defs><linearGradient id="sjg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C6FF5E"/><stop offset="1" stop-color="#5BCB3A"/></linearGradient></defs>
-  <ellipse cx="150" cy="428" rx="70" ry="9" fill="#000" opacity=".35"/>
-  <circle cx="58" cy="34" r="15" fill="#FFE14D" stroke="#0d0f10" stroke-width="3"/><path d="M47 24c7 5 9 14 6 22M69 44c-7-5-9-14-6-22" stroke="#0d0f10" stroke-width="2" fill="none"/>
-  <path d="M138 150 L98 92 L86 70" stroke="#B87A52" stroke-width="20" stroke-linecap="round" fill="none"/>
-  <rect x="78" y="58" width="12" height="34" rx="5" fill="#0d0f10" transform="rotate(-18 84 75)"/>
-  <ellipse cx="74" cy="44" rx="26" ry="31" fill="#0d0f10" transform="rotate(-18 74 44)"/><ellipse cx="74" cy="44" rx="20" ry="25" fill="url(#sjg)" transform="rotate(-18 74 44)"/>
-  <path d="M170 160 L214 196 L232 168" stroke="#B87A52" stroke-width="19" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M168 270 L206 318 L184 382" stroke="#B87A52" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M132 272 L112 336 L134 402" stroke="#B87A52" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-  <path d="M170 384 l26 6 a8 8 0 0 1 -2 14 l-32 -6z" fill="#fff"/><path d="M136 402 l28 2 a8 8 0 0 1 0 14 l-34 -2z" fill="#fff"/>
-  <path d="M124 246 h64 l8 42 h-40 l-4 -14 l-6 14 h-34z" fill="#0d0f10"/>
-  <path d="M128 146 q28 -14 56 0 l8 104 h-74z" fill="url(#sjg)"/>
-  <text x="156" y="222" text-anchor="middle" font-size="48" font-weight="900" fill="#0d0f10" font-family="Vazirmatn,sans-serif">۷</text>
-  <rect x="147" y="122" width="18" height="24" rx="6" fill="#B87A52"/>
-  <circle cx="158" cy="102" r="27" fill="#B87A52"/>
-  <path d="M130 96 q28 -30 56 -2 v6 h-56z" fill="#0d0f10"/><path d="M128 100 h-16 a3 3 0 0 0 0 6 h18z" fill="#0d0f10"/>
-  <path d="M132 92 h52" stroke="url(#sjg)" stroke-width="4"/>
-</svg>`;
+// Hero photo of a beach tennis player jumping for a smash, background removed (public/sahel-player.webp).
+const SAHEL_PLAYER=`<img class="s-player" src="/sahel-player.webp" width="493" height="724" alt="بازیکن تنیس ساحلی در حال پرش برای اسمش">`;
 let sahelDone=null;
 const sahelFa=(n,p=0)=>String(n).padStart(p,'0').replace(/\d/g,c=>'۰۱۲۳۴۵۶۷۸۹'[c]);
 const sahelI=k=>`<span class="s-i">${SAHEL_ICON[k]}</span>`;
