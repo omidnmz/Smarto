@@ -39,7 +39,7 @@ const TOURN_RANK=[['موج جنوب','۲٬۴۸۰',92,'#1F8E98'],['آفتاب','�
 const TOURN_BRACKET={semis:[[['موج جنوب','6'],['نسیم','3']],[['آفتاب','4'],['ساحل آبی','6']]],final:[['موج جنوب',''],['ساحل آبی','']]};
 
 // Hero photo of a beach tennis player jumping for a smash, background removed (public/tournamento-player.webp).
-const TOURN_PLAYER=`<img class="s-player" src="/tournamento-player.webp" width="512" height="761" alt="بازیکن تنیس ساحلی آماده‌ی ضربه‌ی اسمش">`;
+const TOURN_PLAYER=`<img class="s-player" src="/tournamento-player.webp" width="764" height="941" alt="بازیکن تنیس ساحلی آماده‌ی ضربه‌ی اسمش">`;
 let tournDone=null;
 const tournFa=(n,p=0)=>String(n).padStart(p,'0').replace(/\d/g,c=>'۰۱۲۳۴۵۶۷۸۹'[c]);
 const tournI=k=>`<span class="s-i">${TOURN_ICON[k]}</span>`;
