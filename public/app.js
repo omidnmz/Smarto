@@ -2365,7 +2365,7 @@ const TEMPLATES={
 const SOON=['آموزشگاه','باشگاه ورزشی','آژانس و خدمات'];
 // Our own products, each with an intro page at its own address.
 // Canonical address first; the others (and any letter case or trailing slash) open the same page.
-const PAGE_VIEW={'/gymet':'gymet',[SAHEL_PATH]:'sahel',[SAHEL_PATH+'/app']:'sahelapp','/sahel-cup':'sahel','/sahel':'sahel','/sportcup':'sahel','/sport-cup':'sahel','/ساحل‌کاپ':'sahel','/ساحلکاپ':'sahel','/ساحل-کاپ':'sahel'};
+const PAGE_VIEW={'/gymet':'gymet',[TOURN_PATH]:'tourn',[TOURN_PATH+'/app']:'tournapp','/tournament':'tourn','/turnamento':'tourn','/تورنمنتو':'tourn','/sahelcup':'tourn','/sahelcup/app':'tournapp','/sahel-cup':'tourn','/sahel':'tourn','/sportcup':'tourn','/sport-cup':'tourn','/ساحل‌کاپ':'tourn','/ساحلکاپ':'tourn','/ساحل-کاپ':'tourn'};
 const pagePath=()=>{let p=location.pathname;try{p=decodeURIComponent(p)}catch(e){}return p.toLowerCase().replace(/\/+$/,'')||'/'};
 const pageView=()=>PAGE_VIEW[pagePath()];
 let myUid=null, uiView=pageView()||'landing', createType='salon', createTeam='2-5', jobTypes=[];
@@ -2423,7 +2423,7 @@ function scrLanding(){
     <div class="try-hint"><span class="try-i"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>
       <div><b>روی هر کسب‌وکار پایین بزن و پنلش را از چشم هر نفر ببین</b><p>مالک، مدیر، منشی، فروشنده، گارسون یا صندوق‌دار: هر نقش اپلیکیشن و صفحهٔ خودش را دارد. بالای پنل نقش را عوض کن و ببین هر کس چه می‌بیند. بدون ثبت‌نام.</p>
       <div class="try-roles"><span>مالک</span><span>مدیر</span><span>منشی</span><span>فروشنده</span><span>گارسون</span><span>صندوق‌دار</span></div></div></div>
-    <div class="tiles">${gymetTile()}${sahelTile()}${types.map(t=>{const d=demoOf(t);return d?wsTile(d,true):''}).join('')}${factoryTile()}</div></section>
+    <div class="tiles">${gymetTile()}${tournTile()}${types.map(t=>{const d=demoOf(t);return d?wsTile(d,true):''}).join('')}${factoryTile()}</div></section>
   <section class="lsec"><div class="sec-head"><span class="eyebrow">چرا مدیرت</span><h2>همه چیز سر جای خودش</h2></div>
     <div class="feats">${FEATURES.map(([ic,t,d])=>`<div class="feat"><span class="fi">${ICON[ic]}</span><h3>${t}</h3><p>${d}</p></div>`).join('')}</div></section>
   <section class="lsec" id="plans"><div class="sec-head"><span class="eyebrow">پلن‌ها</span><h2>ماه اول رایگان؛ با Pro تخصصی‌تر مدیریت کن</h2><p class="muted">همه پلن‌ها ماهانه‌اند و ماه اول هر پنل رایگان است تا با ابزارها آشنا شوی. پلن پایه برای اداره روزمره کافی است و Pro و VIP ابزارهای تخصصی هر صنف را اضافه می‌کنند.</p></div>
@@ -2797,7 +2797,7 @@ smarto.readOnly=()=>previewing();
 function previewing(){if(!ws||ws.example||!me||!myUid)return false;const mine=state.people.find(p=>p.uid===myUid);return !!mine&&me.id!==mine.id}
 function render(){
   if(!ws){renderWs();document.getElementById('nav').innerHTML='';const v=document.getElementById('view');const keep=saveForms();if((uiView==='create'||uiView==='need')&&db&&!myUid){loginStep.next=uiView;uiView='login'}
-    v.dataset.k='create|'+uiView;v.classList.toggle('wide',!ws&&!['create','need','needDone','login','account','admin'].includes(uiView));v.innerHTML=uiView==='create'?scrCreate():uiView==='need'?scrNeed():uiView==='needDone'?scrNeedDone():uiView==='login'?scrLogin():uiView==='account'?scrAccount():uiView==='admin'?scrAdmin():uiView==='gymet'?scrGymet():uiView==='sahel'?scrSahel():uiView==='sahelapp'?scrSahelApp():scrLanding();if(keep.__s==='create|'+uiView)restoreForms(keep);return}
+    v.dataset.k='create|'+uiView;v.classList.toggle('wide',!ws&&!['create','need','needDone','login','account','admin'].includes(uiView));v.innerHTML=uiView==='create'?scrCreate():uiView==='need'?scrNeed():uiView==='needDone'?scrNeedDone():uiView==='login'?scrLogin():uiView==='account'?scrAccount():uiView==='admin'?scrAdmin():uiView==='gymet'?scrGymet():uiView==='tourn'?scrTourn():uiView==='tournapp'?scrTournApp():scrLanding();if(keep.__s==='create|'+uiView)restoreForms(keep);return}
   const mine=myUid?state.people.find(p=>p.uid===myUid):null;
   if(!me){if(canPreview()){const saved=ls.get('actingAs:'+ws.id);me=person(saved)||mine||state.people.find(p=>p.role==='gm')||state.people.find(p=>p.role==='owner')||state.people[0]||null}else me=mine||null}
   else me=canPreview()?(person(me.id)||me):(mine||null);
@@ -2867,10 +2867,10 @@ V.addEventListener('click',async e=>{
     const ok=await write(()=>db.doc('workspaces/'+d.admdel).delete(),'پنل حذف شد');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===d.admdel);if(w){w.deleted=true;w.deletedAt=Date.now()}render()}return}
   if(d.admundel){const ok=await write(()=>db.doc('workspaces/'+d.admundel).update({deletedAt:null,deletedBy:null}),'پنل برگشت');if(ok&&adm){const w=adm.workspaces.find(x=>x.id===d.admundel);if(w)w.deleted=false;render()}return}
   if(d.gymet){goGymet();return}
-  if(d.sahel){goPage('sahel');return}
-  if(d.sahelapp){goPage('sahelapp');return}
-  if(d.sapp){sahelAppAct(d);return}
-  if(d.sahelagain){sahelDone=null;render();return}
+  if(d.tourn){goPage('tourn');return}
+  if(d.tournapp){goPage('tournapp');return}
+  if(d.sapp){tournAppAct(d);return}
+  if(d.tournagain){tournDone=null;render();return}
   if(d.landing){if(pageView())history.pushState(null,'','/');uiView='landing';render();window.scrollTo({top:0});return}
   if(d.need){needJob=d.need==='factory'?'کارخانه':'';if(!myUid){needLogin('need');return}uiView='need';render();if(needJob){const j=document.getElementById('nd-job');if(j&&!j.value)j.value=needJob}window.scrollTo({top:0});return}
   if(d.planstatus){const [id,st]=d.planstatus.split('|');const pl=readPlan(id);try{await db.doc('requests/'+id).update({status:st,...(pl?{plan:pl}:{}),updatedAt:Date.now()});toast(st==='رد شد'?'درخواست رد شد':'وضعیت ذخیره شد')}catch(e){toast('ذخیره نشد')}return}
@@ -3019,7 +3019,7 @@ V.addEventListener('toggle',e=>{const d=e.target;if(d.dataset&&d.dataset.reqbox)
 V.addEventListener('input',e=>{if(e.target.id==='sms-text'){ui.smsText=e.target.value;ui.smsSegFor=ui.smsSeg&&clubSegments([])[ui.smsSeg]?ui.smsSeg:'bday';return}if(e.target.id==='admq'){ui.admQ=e.target.value;render();const i=document.getElementById('admq');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}else if(e.target.id==='q'){ui.q=e.target.value;render()}else if(e.target.id==='ap-phone'||e.target.id==='ap-client'){apptLookup(e.target.id)}else if(e.target.id&&e.target.id.startsWith('gs-')){const b=document.getElementById('gs-sum');if(b)b.innerHTML=goldSumHtml(readGoldForm())}});
 V.addEventListener('submit',async e=>{
   const f=e.target.closest('form.f');if(!f)return;e.preventDefault();
-  if(f.dataset.form==='sahelreg'){sahelSubmit(f);return}
+  if(f.dataset.form==='tournreg'){tournSubmit(f);return}
   if(f.dataset.form==='need'){const fd=new FormData(f);const r={};['job','name','owner','city','branches','staff','pain','repeat','privacy','phone'].forEach(k=>r[k]=String(fd.get(k)||'').trim());['income','roles','channels','daily','now','extra'].forEach(k=>r[k]=fd.getAll(k).map(String));
     r.suggest=needSuggest(r);r.uid=myUid||'';r.createdAt=Date.now();r.status='در انتظار بررسی';r.plan=draftPlan(r);needResult=r;
     if(db){try{await db.collection('requests').add(r)}catch(err){}}

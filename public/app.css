@@ -217,7 +217,7 @@ body:has(main.wide) .top-in{max-width:1080px}
 .swatches{display:flex;flex-wrap:wrap;gap:8px}
 .swatch{width:30px;height:30px;border-radius:50%;border:2px solid var(--surface);box-shadow:0 0 0 1px var(--line);cursor:pointer;padding:0}
 .swatch[aria-pressed="true"]{box-shadow:0 0 0 2px var(--fg)}
-/* Sahel Cup: our beach tennis tournament platform. Sea, sun and sand: navy, sun yellow, teal and coral on cream. */
+/* Tournamento: our competitions platform. Black ink, turquoise and a blue-to-turquoise gradient on white. */
 :root{--s-navy:#0d0f10;--s-sun:#4AC7CD;--s-teal:#1E5FAF;--s-coral:#E5304B;--s-sand:#F2F4EF;--s-ink:#1F8E98;--s-soft:#dcf3f4;--s-grad:linear-gradient(115deg,#2A78B5 0%,#36A3B5 50%,#4AC7CD 100%)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-ink:#4AC7CD;--s-soft:#13282b}}
 :root[data-theme="dark"]{--s-ink:#4AC7CD;--s-soft:#13282b}
@@ -322,14 +322,14 @@ body:has(main.wide) .top-in{max-width:1080px}
 .s-band2 .s-soon{justify-self:start;background:var(--s-sun);color:var(--s-navy);border:0;font-weight:900}
 @media (min-width:820px){.s-live{grid-template-columns:1fr 1fr}.s-done{grid-template-columns:1.2fr 1fr}.s-reg{padding:22px 10px 8px}}
 @media (min-width:820px){.s-roles{grid-template-columns:1.2fr 1fr 1fr}.s-panel{grid-template-columns:auto 1fr}.s-events,.s-groups{grid-template-columns:1fr 1fr}.s-diag{padding:64px 44px}.s-clubcard{grid-template-columns:1.1fr 1fr}.s-band2{grid-template-columns:1.4fr auto;padding:30px 60px}.s-band2 .s-soon{justify-self:end}}
-/* Sahel Cup tile among the live samples */
+/* Tournamento tile among the live samples */
 .tile.s-tile{background:var(--s-navy);border-color:#2a2f33;color:#fff;position:relative;overflow:hidden}
 .tile.s-tile::after{content:"";position:absolute;width:90px;height:90px;border-radius:50%;background:var(--s-sun);opacity:.18;left:-34px;top:-44px;pointer-events:none}
 .tile.s-tile:hover{border-color:var(--s-sun);box-shadow:0 10px 24px rgb(74 199 205 / .18)}
 .tile.s-tile .m{color:#c9d6e0}
 .ti.s-ti,:root .ti.s-ti{background:rgb(74 199 205 / .14);color:var(--s-sun)}
 .pill.s-pill{background:var(--s-sun);color:var(--s-navy);font-weight:700}
-/* Sahel Cup competition app (/sahelcup/app): full-screen shell over the site */
+/* Tournamento competition app (/tournamento/app): full-screen shell over the site */
 .sa-shell{position:fixed;inset:0;z-index:1000;display:grid;grid-template-columns:1fr;grid-template-rows:1fr auto;background:#F1F3EF;color:#0d0f10;font-size:15px}
 .sa-shell button{font:inherit;cursor:pointer}
 .sa-side{display:none}
