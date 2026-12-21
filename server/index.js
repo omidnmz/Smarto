@@ -1,5 +1,6 @@
 import zlib from 'node:zlib';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { checkConfig } from './config.js';
@@ -93,6 +94,17 @@ inviteRoutes(app);
 exportRoutes(app);
 powRoutes(app);
 publicRoutes(app);
+
+// Private proposal pages, opened only by their link: /p/<key> serves proposals/<key>.html, kept out of public/ so nothing lists or links them.
+const proposalDir = path.join(root, 'proposals');
+app.get('/p/:key', async (req, reply) => {
+  const key = String(req.params.key || '');
+  if (!/^[a-z0-9-]{12,64}$/.test(key)) return reply.code(404).send('Not found');
+  try {
+    const html = await fs.promises.readFile(path.join(proposalDir, key + '.html'), 'utf8');
+    return reply.header('X-Robots-Tag', 'noindex, nofollow').header('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(html);
+  } catch { return reply.code(404).send('Not found'); }
+});
 
 // Public business pages: /b/<slug>, or the root of a business's own domain (VIP).
 app.get('/b/:key', (req, reply) => reply.sendFile('b.html'));
