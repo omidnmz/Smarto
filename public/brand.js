@@ -70,7 +70,7 @@
       if (px[i + 3] < 128) continue;
       const rgb = [px[i], px[i + 1], px[i + 2]], [h, s, l] = rgbHsl(rgb);
       if (s < 0.25 || l < 0.1 || l > 0.92) continue;
-      const k = Math.floor(h / 30), b = (bins[k] ||= { w: 0, r: 0, g: 0, b: 0 }), w = s;
+      const k = Math.floor(h / 30), b = (bins[k] = bins[k] || { w: 0, r: 0, g: 0, b: 0 }), w = s;
       b.w += w; b.r += rgb[0] * w; b.g += rgb[1] * w; b.b += rgb[2] * w;
     }
     const best = Object.values(bins).sort((a, b) => b.w - a.w)[0];

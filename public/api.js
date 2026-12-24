@@ -32,7 +32,7 @@
   let uid = null;
   const cache = (() => {
     let dbp = null;
-    const open = () => (dbp ||= new Promise((res) => {
+    const open = () => (dbp = dbp || new Promise((res) => {
       try {
         const r = indexedDB.open('smarto-cache', 1);
         r.onupgradeneeded = () => r.result.createObjectStore('cols');

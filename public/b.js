@@ -55,7 +55,7 @@
     if (!d.items.length) return '';
     const title = d.kind === 'menu' ? 'منو' : d.kind === 'services' ? 'خدمات' : 'محصولات';
     const groups = {};
-    d.items.forEach((x) => { (groups[x.cat || ''] ||= []).push(x); });
+    d.items.forEach((x) => { (groups[x.cat || ''] = groups[x.cat || ''] || []).push(x); });
     const row = (x) => `<li><span class="nm">${esc(x.name)}${x.out ? ' <span class="pill p-mute">ناموجود</span>' : ''}</span><span class="pr">${x.price ? fmtN(x.price) + ' تومان' : ''}</span>
       ${d.order && !x.out ? `<span class="qty">${cart[x.id] ? `<button data-dec="${x.id}" aria-label="کم کردن">−</button><b>${fmtN(cart[x.id])}</b>` : ''}<button class="add" data-inc="${x.id}" aria-label="افزودن ${esc(x.name)}">+</button></span>` : ''}</li>`;
     return `<section class="card"><h2>${title}</h2>${Object.entries(groups).map(([g, xs]) => `${g ? `<h3>${esc(g)}</h3>` : ''}<ul class="items">${xs.map(row).join('')}</ul>`).join('')}</section>`;

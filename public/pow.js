@@ -55,3 +55,16 @@
     step();
   });
 })();
+
+// A browser too old for the panel's scripts leaves the page on its loading placeholder for good.
+// Written in old syntax on purpose, so it runs where the other scripts cannot, and says what to do.
+window.addEventListener('load', function () {
+  setTimeout(function () {
+    var panel = document.getElementById('wsname') && !window.smarto;
+    var pub = document.body.className.indexOf('pub') >= 0 && !window.smartoBrand;
+    var el = document.getElementById('view');
+    if (!el || (!panel && !pub)) return;
+    el.innerHTML = '<div class="empty">این مرورگر قدیمی است و صفحه در آن باز نمی‌شود.<br>' +
+      'لطفاً Chrome را از Google Play به‌روز کنید، یا صفحه را با مرورگر دیگری باز کنید.</div>';
+  }, 1500);
+});
