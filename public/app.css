@@ -502,3 +502,13 @@ body:has(.sa-shell) header.top,body:has(.sa-shell) #nav{display:none}
   .sa-welcome h2{font-size:2.3rem}
   .sa-welcome .s-player{left:40px;transform:none;height:118%;bottom:0}
 }
+
+/* "Sign in to Gymet with Modiret" (public/sso.html) */
+.sso{min-height:100vh;display:grid;place-items:center;padding:20px}
+.sso-card{width:100%;max-width:380px;padding:22px}
+.sso-head{display:grid;gap:0;margin-bottom:4px}
+.sso-head b{font-size:1.2rem}
+.sso-form{display:grid;gap:12px;grid-template-columns:1fr !important}
+.sso-form > *{grid-column:1/-1}
+.sso-card .btn{width:100%}
+.sso .toast{bottom:24px}

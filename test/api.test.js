@@ -12,6 +12,7 @@ const DB = process.env.TEST_DATABASE_URL;
 const PORT = 3999;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ADMIN = '09120000001';
+const SSO_SECRET = 'gymet-sso-test-secret-0123456789abcdef';
 let srv;
 let out = '';
 
@@ -22,7 +23,7 @@ before(async () => {
   await c.query('drop table if exists sessions, otps, invites, users, docs, events, activity, counters, tombstones, history, admin_log, sms_optout, schema_migrations, sms_queue cascade');
   await c.end();
   srv = spawn(process.execPath, ['server/index.js'], {
-    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', KAVENEGAR_INBOUND_SECRET: 'inbound-test', LOGIN_IP_LIMIT: '1000', POW_BITS: '8' },
+    env: { ...process.env, DATABASE_URL: DB, PORT: String(PORT), ADMIN_PHONE: ADMIN, SESSION_SECRET: 'test', KAVENEGAR_API_KEY: '', KAVENEGAR_INBOUND_SECRET: 'inbound-test', LOGIN_IP_LIMIT: '1000', POW_BITS: '8', GYMET_SSO_SECRET: SSO_SECRET, GYMET_URL: 'https://gymet.test/app/' },
   });
   srv.stdout.on('data', (d) => { out += d; });
   srv.stderr.on('data', (d) => { out += d; });
@@ -1494,4 +1495,29 @@ test('private demos open only from their link and cannot be changed', { skip: !D
   assert.ok((await anon.get(`workspaces/${k.body.id}/listings`)).body.docs.some((x) => x.data.region === 'میرمهنا'));
   assert.equal((await anon.call('GET', `/api/demo/${id}`)).status, 404);
   assert.equal((await admin.get(`workspaces/${id}/listings`)).body.docs?.length || 0, 0);
+});
+
+test('signing in to Gymet with a Modiret account', { skip: !DB && 'TEST_DATABASE_URL not set' }, async () => {
+  const c = new Client();
+  const state = 'abcdefghijklmnop1234';
+  // the page itself is served; the token needs a signed-in account and a proper state
+  const page = await fetch(BASE + '/sso/gymet?state=' + state);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /sso\.js/);
+  assert.equal((await c.call('POST', '/api/sso/gymet', { state })).status, 401);
+  await c.login('09127778888');
+  assert.equal((await c.call('POST', '/api/sso/gymet', { state: 'short' })).status, 400);
+  assert.equal((await c.call('POST', '/api/sso/gymet', { state }, { csrf: false })).status, 403);
+  const r = await c.call('POST', '/api/sso/gymet', { state });
+  assert.equal(r.status, 200);
+  assert.ok(r.body.url.startsWith('https://gymet.test/app/#sso='));
+  const [body, sig] = r.body.url.split('#sso=')[1].split('.');
+  assert.equal(sig, crypto.createHmac('sha256', SSO_SECRET).update(body).digest('base64url'));
+  const p = JSON.parse(Buffer.from(body, 'base64url').toString());
+  assert.equal(p.aud, 'gymet');
+  assert.equal(p.phone, '09127778888');
+  assert.equal(p.pv, true); // signed in with an SMS code, so the phone is proven
+  assert.equal(p.state, state);
+  assert.ok(p.exp > Date.now() && p.exp - Date.now() <= 120000);
+  assert.ok(p.sub && p.jti);
 });

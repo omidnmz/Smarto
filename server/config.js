@@ -14,6 +14,8 @@ export function checkConfig(env = process.env) {
   if (!(env.ADMIN_PHONES || env.ADMIN_PHONE)) warnings.push('ADMIN_PHONE is not set: nobody can open the admin panel.');
   if (!env.KAVENEGAR_API_KEY || !env.KAVENEGAR_TEMPLATE) warnings.push('KAVENEGAR_API_KEY or KAVENEGAR_TEMPLATE is not set: login codes are only written to the log, not sent by SMS.');
   if (env.KAVENEGAR_API_KEY && !env.KAVENEGAR_SENDER) warnings.push('KAVENEGAR_SENDER is not set: customer-club SMS are recorded as tests and not sent.');
+  const sso = String(env.GYMET_SSO_SECRET || '');
+  if (sso && sso.length < 32) warnings.push('GYMET_SSO_SECRET is shorter than 32 characters: "sign in to Gymet with Modiret" is off until it is longer.');
   for (const k of ['PORT', 'TRUST_PROXY', 'DATABASE_POOL', 'POW_BITS', 'LOGIN_IP_LIMIT']) {
     if (env[k] !== undefined && env[k] !== '' && !Number.isFinite(Number(env[k]))) errors.push(`${k} must be a number (it is "${env[k]}").`);
   }

@@ -21,6 +21,7 @@ import { clubRoutes } from './club.js';
 import { inviteRoutes } from './invites.js';
 import { exportRoutes } from './export.js';
 import { powRoutes } from './pow.js';
+import { ssoRoutes } from './sso.js';
 import { publicRoutes, wsForHost } from './public.js';
 import * as store from './store.js';
 import { runRetention } from './retention.js';
@@ -93,6 +94,7 @@ clubRoutes(app);
 inviteRoutes(app);
 exportRoutes(app);
 powRoutes(app);
+ssoRoutes(app);
 publicRoutes(app);
 
 // Private proposal pages, opened only by their link: /p/<key> serves proposals/<key>.html, kept out of public/ so nothing lists or links them.
