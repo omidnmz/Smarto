@@ -12,7 +12,7 @@ This is the entry point for any AI agent working on this repository. Read it ful
 - Owner: omid (GitHub `omidnmz`). The user-facing language is Persian; code, comments and commits are English.
 - Business types (`TYPE_LABEL` in `public/app.js`): `store`, `shop` (online shop), `cafe`, `restaurant`, `repair`, `retail` (supermarket), `dental`, `gold` (jewellery), `realestate`, `cars` (car showroom), `salon`, `clinic`, `building` (residential complex), `complex` (commercial complex). Twelve read-only sample panels are shown to everyone.
 - Plans: **basic** (default), **Pro**, **VIP**. Every plan is monthly with the first month free. Pro/VIP features are locked on the server, not only hidden in the UI.
-- Side products shown on the landing page: **Gymet** (gym/coaching app, separate site https://gymet.modiret.ir, intro at `/gymet`) and **Tournamento** (beach-tennis tournament platform, intro at `/tournamento`, demo app at `/tournamento/app`, old `/sahelcup` links redirect). Tournamento is a front-end demo only and stores nothing.
+- Side products shown on the landing page: **Gymet** (gym/coaching app, separate site https://gymet.modiret.ir, intro at `/gymet`) and **Tournamento** (beach-tennis tournament platform, intro at `/tournamento`, demo app at `/tournamento/app`, old `/sahelcup` links redirect). Tournamento is a front-end demo only and stores nothing. Gymet users can sign in with their Modiret account (`server/sso.js`): Modiret hands the browser back to Gymet with an HMAC-signed note, no server-to-server call.
 
 ## 2. Tech stack
 
@@ -47,6 +47,7 @@ server/                 Fastify back end
   export.js, xlsx.js    "Download all my data" (Excel/JSON), tiny dependency-free xlsx writer
   retention.js          Scheduled deletion of old data (every 6 h)
   pow.js                Invisible proof-of-work check against bots on sign-up/public forms
+  sso.js                "Sign in to Gymet with Modiret": /sso/gymet page and a signed hand-off token (GYMET_SSO_SECRET)
   seed.js               Loads sample panels from seed/samples.json at every start
 public/
   index.html, app.js, app.css   The whole panel as one single-page app (app.js is large, ~3.3k lines)
@@ -55,6 +56,7 @@ public/
   b.html, b.js, b.css   Public business page
   tournamento.js        Tournamento intro and demo app
   pow.js                Client side of the bot check
+  sso.html, sso.js      Sign-in page that sends the person back to Gymet
   img/                  Images (gymet screenshots, etc.)
 seed/samples.json       Data for the sample panels
 proposals/              One-off proposal pages for prospective clients
